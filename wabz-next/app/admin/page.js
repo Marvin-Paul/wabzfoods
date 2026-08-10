@@ -4,6 +4,9 @@ import React, { useEffect, useState, useRef, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
+import { onAuthStateChanged } from "firebase/auth";
+import { auth } from "@/lib/firebaseClient";
+import { isAdminEmail } from "@/lib/profile";
 import { mapFoodProduct, mapOrder } from "@/lib/supabase-data";
 import AdminMenu from "@/components/AdminMenu";
 import AdminDashboard from "@/components/AdminDashboard";
@@ -100,18 +103,25 @@ export default function AdminPage() {
   const [settingsSaved, setSettingsSaved] = useState(false);
   const [settingsError, setSettingsError] = useState("");
 
-  // Guard the admin panel — only signed-in users may access it.
+  // Guard the admin panel — only users with the admin role may access it.
   useEffect(() => {
-    supabase.auth
-      .getSession()
-      .then(({ data: { session } }) => {
-        if (session) {
-          setAuthChecked(true);
-        } else {
-          router.replace("/login");
-        }
-      })
-      .catch(() => router.replace("/login"));
+    let active = true;
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      if (!fbUser?.email) {
+        router.replace("/login");
+        return;
+      }
+      const admin = await isAdminEmail(fbUser.email);
+      if (active && admin) {
+        setAuthChecked(true);
+      } else {
+        router.replace("/");
+      }
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -351,8 +361,8 @@ export default function AdminPage() {
             />
             <div className="bg-canvas border border-hairline rounded-sm p-6">
               <p className="text-sm text-ink-mute leading-relaxed">
-                Customer accounts live in Supabase Auth, which the anon key used by this site
-                cannot read. To view or manage users, sign in to the{" "}
+                Customer accounts live in Supabase Auth, which the anon key used by this site cannot
+                read. To view or manage users, sign in to the{" "}
                 <a
                   href="https://supabase.com/dashboard/project/apnxvhjlpahiepwntpmn/auth/users"
                   target="_blank"
@@ -587,11 +597,29 @@ function MakeAdminForm() {
     setPromoting(true);
     setResult(null);
     try {
-      // No admin-role table exists yet, so promotion can't be persisted.
+      const idToken = await auth.currentUser.getIdToken();
+      const res = await fetch("/api/admin/promote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim(), idToken }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setResult({
+          type: "error",
+          message: body.error || "Couldn't promote that account. Try again.",
+        });
+      } else {
+        setResult({
+          type: "success",
+          message: `${email.trim()} is now an admin. They can log in with Google and access this panel.`,
+        });
+        setEmail("");
+      }
+    } catch {
       setResult({
         type: "error",
-        message:
-          "Admin promotion isn't available yet — there's no roles table to write to. Manage admins directly in Supabase.",
+        message: "Couldn't verify your session. Try signing in again.",
       });
     } finally {
       setPromoting(false);

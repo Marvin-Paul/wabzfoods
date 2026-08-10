@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
+import { adminWrite } from "@/lib/adminApi";
 import { mapFoodProduct } from "@/lib/supabase-data";
 import { Image } from "@/components/ui/image";
 import { useToast } from "@/components/ui/use-toast";
@@ -223,7 +224,11 @@ export default function AdminMenu() {
   const toggleAvailable = async (p) => {
     const isFallback = p.id > 100;
     if (!isFallback) {
-      await supabase.from("food_items").update({ is_available: !p.available }).eq("item_id", p.id);
+      try {
+        await adminWrite("food_items", "update", { is_available: !p.available }, { item_id: p.id });
+      } catch (err) {
+        console.error("Failed to toggle availability:", err.message);
+      }
     }
     setProducts((prev) => prev.map((x) => (x.id === p.id ? { ...x, available: !x.available } : x)));
     toast({
@@ -236,7 +241,11 @@ export default function AdminMenu() {
     if (!confirm(`Delete "${p.name}"? This cannot be undone.`)) return;
     const isFallback = p.id > 100;
     if (!isFallback) {
-      await supabase.from("food_items").delete().eq("item_id", p.id);
+      try {
+        await adminWrite("food_items", "delete", null, { item_id: p.id });
+      } catch (err) {
+        console.error("Failed to delete item:", err.message);
+      }
     }
     setProducts((prev) => prev.filter((x) => x.id !== p.id));
     toast({

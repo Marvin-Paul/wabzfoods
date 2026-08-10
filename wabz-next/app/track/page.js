@@ -157,8 +157,8 @@ export default function Track() {
                 Find your orders
               </h2>
               <p className="text-sm text-stone-500 mb-5 max-w-sm">
-                Enter the phone number you used when placing your order and we&apos;ll show its
-                live status.
+                Enter the phone number you used when placing your order and we&apos;ll show its live
+                status.
               </p>
               <div className="flex flex-col sm:flex-row gap-3">
                 <input
@@ -305,9 +305,7 @@ export default function Track() {
               <Phone size={12} /> Change phone
             </button>
           </div>
-          <p className="text-stone-500 text-sm mb-10">
-            Orders for {phone} — refreshed live.
-          </p>
+          <p className="text-stone-500 text-sm mb-10">Orders for {phone} — refreshed live.</p>
         </AnimatedSection>
 
         {/* Main tracking card */}
@@ -348,10 +346,17 @@ export default function Track() {
               >
                 {active.payment_status === "paid"
                   ? "Paid"
-                  : active.order_type === "delivery"
-                    ? "Pay on delivery"
-                    : "Pay on pickup"}
+                  : active.payment_method === "momo"
+                    ? "Pay via MTN MoMo"
+                    : active.payment_method === "airtel"
+                      ? "Pay via Airtel Money"
+                      : active.order_type === "delivery"
+                        ? "Pay on delivery"
+                        : "Pay on pickup"}
               </span>
+              {active.payment_reference && (
+                <span className="ml-2 text-[10px] text-stone-400">{active.payment_reference}</span>
+              )}
             </div>
 
             {/* Live tracker */}

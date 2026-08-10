@@ -4,6 +4,7 @@ import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { Plus } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 import { supabase } from "@/lib/supabaseClient";
+import { adminWrite } from "@/lib/adminApi";
 import StatsCards from "./StatsCards";
 import CategorySidebar from "./CategorySidebar";
 import FoodTable from "./FoodTable";
@@ -343,26 +344,22 @@ export default function MenuManagement() {
   const handleAddCategory = useCallback(
     async (cat) => {
       if (!usingFallback) {
-        const { data, error } = await supabase
-          .from("categories")
-          .insert(catToSupabase(cat))
-          .select()
-          .single();
-        if (error) {
-          toast({ title: "Error", description: error.message });
-          return;
+        try {
+          const { data } = await adminWrite("categories", "insert", catToSupabase(cat));
+          const newCat = catFromSupabase(data?.[0]);
+          setCategories((prev) => [...prev, newCat]);
+          toast({ title: "Category added", description: `"${cat.name}" has been created.` });
+        } catch (err) {
+          toast({ title: "Error", description: err.message });
         }
-        const newCat = catFromSupabase(data);
-        setCategories((prev) => [...prev, newCat]);
-        toast({ title: "Category added", description: `"${cat.name}" has been created.` });
-      } else {
-        const newCat = { ...cat, id: "cat-" + Date.now(), itemCount: 0 };
-        setCategories((prev) => [...prev, newCat]);
-        toast({
-          title: "Category added",
-          description: `"${cat.name}" has been created (offline).`,
-        });
+        return;
       }
+      const newCat = { ...cat, id: "cat-" + Date.now(), itemCount: 0 };
+      setCategories((prev) => [...prev, newCat]);
+      toast({
+        title: "Category added",
+        description: `"${cat.name}" has been created (offline).`,
+      });
     },
     [usingFallback, toast]
   );
@@ -370,12 +367,15 @@ export default function MenuManagement() {
   const handleEditCategory = useCallback(
     async (id, updates) => {
       if (!usingFallback) {
-        const { error } = await supabase
-          .from("categories")
-          .update({ name: updates.name, category_code: updates.slug })
-          .eq("category_id", Number(id));
-        if (error) {
-          toast({ title: "Error", description: error.message });
+        try {
+          await adminWrite(
+            "categories",
+            "update",
+            { name: updates.name, category_code: updates.slug },
+            { category_id: Number(id) }
+          );
+        } catch (err) {
+          toast({ title: "Error", description: err.message });
           return;
         }
       }
@@ -390,9 +390,10 @@ export default function MenuManagement() {
   const handleDeleteCategory = useCallback(
     async (id) => {
       if (!usingFallback) {
-        const { error } = await supabase.from("categories").delete().eq("category_id", Number(id));
-        if (error) {
-          toast({ title: "Error", description: error.message });
+        try {
+          await adminWrite("categories", "delete", null, { category_id: Number(id) });
+        } catch (err) {
+          toast({ title: "Error", description: err.message });
           return;
         }
       }
@@ -408,12 +409,12 @@ export default function MenuManagement() {
       if (editItem) {
         // Update
         if (!usingFallback) {
-          const { error } = await supabase
-            .from("food_items")
-            .update(foodToSupabase(formData))
-            .eq("item_id", Number(editItem.id));
-          if (error) {
-            toast({ title: "Error", description: error.message });
+          try {
+            await adminWrite("food_items", "update", foodToSupabase(formData), {
+              item_id: Number(editItem.id),
+            });
+          } catch (err) {
+            toast({ title: "Error", description: err.message });
             return;
           }
         }
@@ -428,21 +429,18 @@ export default function MenuManagement() {
       } else {
         // Create
         if (!usingFallback) {
-          const { data, error } = await supabase
-            .from("food_items")
-            .insert(foodToSupabase(formData))
-            .select()
-            .single();
-          if (error) {
-            toast({ title: "Error", description: error.message });
+          try {
+            const { data } = await adminWrite("food_items", "insert", foodToSupabase(formData));
+            const catMap = {};
+            categories.forEach((c) => {
+              catMap[String(c.id)] = c;
+            });
+            const newItem = foodFromSupabase(data?.[0], catMap);
+            setFoodItems((prev) => [...prev, newItem]);
+          } catch (err) {
+            toast({ title: "Error", description: err.message });
             return;
           }
-          const catMap = {};
-          categories.forEach((c) => {
-            catMap[String(c.id)] = c;
-          });
-          const newItem = foodFromSupabase(data, catMap);
-          setFoodItems((prev) => [...prev, newItem]);
         } else {
           const newItem = {
             ...formData,
@@ -460,12 +458,10 @@ export default function MenuManagement() {
   const handleDeleteFood = useCallback(async () => {
     if (!deleteItem) return;
     if (!usingFallback) {
-      const { error } = await supabase
-        .from("food_items")
-        .delete()
-        .eq("item_id", Number(deleteItem.id));
-      if (error) {
-        toast({ title: "Error", description: error.message });
+      try {
+        await adminWrite("food_items", "delete", null, { item_id: Number(deleteItem.id) });
+      } catch (err) {
+        toast({ title: "Error", description: err.message });
         setDeleteItem(null);
         return;
       }
@@ -479,10 +475,18 @@ export default function MenuManagement() {
     async (item) => {
       const newAvailable = !item.available;
       if (!usingFallback) {
-        await supabase
-          .from("food_items")
-          .update({ is_available: newAvailable })
-          .eq("item_id", Number(item.id));
+        try {
+          await adminWrite(
+            "food_items",
+            "update",
+            { is_available: newAvailable },
+            {
+              item_id: Number(item.id),
+            }
+          );
+        } catch (err) {
+          console.error("Failed to toggle availability:", err.message);
+        }
       }
       setFoodItems((prev) =>
         prev.map((i) => (i.id === item.id ? { ...i, available: newAvailable } : i))

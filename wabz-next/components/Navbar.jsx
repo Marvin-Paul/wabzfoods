@@ -2,9 +2,20 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Menu, X, ShoppingCart, User, LogOut } from "lucide-react";
+import {
+  Menu,
+  X,
+  ShoppingCart,
+  User,
+  LogOut,
+  ShieldCheck,
+  ChevronDown,
+  Package,
+} from "lucide-react";
 import { useCart } from "@/components/CartContext";
-import { supabase } from "@/lib/supabaseClient";
+import { onAuthStateChanged, signOut as firebaseSignOut } from "firebase/auth";
+import { auth } from "@/lib/firebaseClient";
+import { ensureProfile, isAdminEmail } from "@/lib/profile";
 
 /* ── Generate a unique HSL color from any string (email, name) ── */
 function getAvatarColor(str) {
@@ -18,9 +29,38 @@ function getAvatarColor(str) {
   return `hsl(${hue}, 50%, 50%)`;
 }
 
+// Renders the authenticated user's Google profile photo (user.photoURL).
+// Falls back to a clean default avatar (initial letter colored by email)
+// whenever there is no photo or the photo fails to load.
+function Avatar({ user, photoFailed = false, onError, size = "w-8 h-8", textSize = "text-xs" }) {
+  const showPhoto = !!user.photoURL && !photoFailed;
+  if (showPhoto) {
+    return (
+      <img
+        src={user.photoURL}
+        alt={user.email || "Profile"}
+        referrerPolicy="no-referrer"
+        onError={onError}
+        className={`rounded-full object-cover shrink-0 ring-2 ring-white shadow-sm ${size}`}
+      />
+    );
+  }
+  return (
+    <div
+      className={`rounded-full flex items-center justify-center font-bold text-white shrink-0 ring-2 ring-white shadow-sm ${size} ${textSize}`}
+      style={{ backgroundColor: getAvatarColor(user.email || user.displayName) }}
+      title={user.email || user.displayName}
+    >
+      {(user.displayName || user.email || "?").charAt(0).toUpperCase()}
+    </div>
+  );
+}
+
 export default function Navbar() {
   const [open, setOpen] = useState(false);
   const [user, setUser] = useState(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [photoFailed, setPhotoFailed] = useState(false);
   const [avatarOpen, setAvatarOpen] = useState(false);
   const avatarRef = React.useRef(null);
   const { setOpen: setCartOpen, count } = useCart();
@@ -46,29 +86,22 @@ export default function Navbar() {
 
   const handleSignOut = async () => {
     setAvatarOpen(false);
-    await supabase.auth.signOut();
+    await firebaseSignOut(auth);
     window.location.href = "/";
   };
 
+  // Track the Firebase authenticated user; reset photo fallback on change.
   useEffect(() => {
-    const getSession = async () => {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (session?.user) {
-        setUser(session.user);
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      setUser(fbUser);
+      setPhotoFailed(false);
+      setIsAdmin(false);
+      if (fbUser?.email) {
+        await ensureProfile(fbUser);
+        setIsAdmin(await isAdminEmail(fbUser.email));
       }
-    };
-    getSession();
-
-    // Listen for auth state changes
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null);
     });
-
-    return () => subscription?.unsubscribe();
+    return () => unsubscribe();
   }, []);
 
   const links = [
@@ -77,11 +110,15 @@ export default function Navbar() {
     { href: "/track", label: "Track" },
   ];
 
+  const displayUser = photoFailed ? { ...user, photoURL: null } : user;
+
   return (
-    <header className="sticky top-0 z-50 bg-white/80 backdrop-blur-xl border-b border-stone-200/60">
-      <div className="max-w-7xl mx-auto px-5 md:px-8">
-        <div className="flex items-center justify-between h-16">
-          <Link href="/" className="shrink-0">
+    <header className="sticky top-0 z-50 bg-white border-b border-stone-200 shadow-sm">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        {/* Three-zone layout: logo | centered links | actions — never overlaps */}
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center h-16 gap-4">
+          {/* Logo — far left */}
+          <Link href="/" className="shrink-0 justify-self-start" aria-label="Wabz Foods home">
             <img
               src="/wabzfoodz-logo-sm.png"
               alt="Wabz Foods Logo"
@@ -89,7 +126,8 @@ export default function Navbar() {
             />
           </Link>
 
-          <nav className="hidden md:flex items-center gap-8">
+          {/* Navigation — centered (hidden on mobile, shown via hamburger) */}
+          <nav className="hidden md:flex items-center gap-8 justify-self-center">
             {links.map((l) => (
               <Link
                 key={l.href}
@@ -101,41 +139,76 @@ export default function Navbar() {
             ))}
           </nav>
 
-          <div className="flex items-center gap-2">
-            {/* User avatar + name with sign-out dropdown */}
+          {/* Actions — far right */}
+          <div className="flex items-center gap-1.5 justify-self-end min-w-0">
             {user ? (
-              <div
-                className="flex items-center gap-2.5 pr-3 border-r border-stone-200 mr-2 relative"
-                ref={avatarRef}
-              >
+              <div className="relative flex items-center" ref={avatarRef}>
                 <button
                   onClick={() => setAvatarOpen((v) => !v)}
-                  className="flex items-center gap-2.5 focus:outline-none group"
+                  className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-stone-50 focus:outline-none"
                   aria-label="User menu"
+                  aria-expanded={avatarOpen}
                 >
-                  <div
-                    className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0 ring-2 ring-white shadow-sm transition-transform duration-200 hover:scale-105"
-                    style={{
-                      backgroundColor: getAvatarColor(user.email || user.user_metadata?.full_name),
-                    }}
-                    title={user.email || user.user_metadata?.full_name}
-                  >
-                    {(user.user_metadata?.full_name || user.email || "?").charAt(0).toUpperCase()}
-                  </div>
-                  <span className="text-sm font-medium text-stone-700 max-w-[120px] truncate group-hover:text-stone-900 transition-colors">
-                    {user.user_metadata?.full_name || user.email?.split("@")[0] || "User"}
+                  <Avatar
+                    user={displayUser}
+                    photoFailed={photoFailed}
+                    onError={() => setPhotoFailed(true)}
+                  />
+                  <span className="text-sm font-medium text-stone-700 max-w-[110px] sm:max-w-[140px] truncate">
+                    {user.displayName || user.email?.split("@")[0] || "User"}
                   </span>
+                  <ChevronDown
+                    size={14}
+                    className={`text-stone-400 shrink-0 transition-transform duration-150 ${
+                      avatarOpen ? "rotate-180" : ""
+                    }`}
+                  />
                 </button>
 
                 {/* Dropdown */}
                 {avatarOpen && (
-                  <div className="absolute top-full right-0 mt-2 w-48 bg-white border border-stone-200 rounded-xl shadow-xl shadow-stone-900/10 py-1.5 z-50 origin-top-right animate-in fade-in zoom-in-95 duration-150">
-                    <div className="px-4 py-2 border-b border-stone-100">
-                      <p className="text-xs font-semibold text-stone-900 truncate">
-                        {user.user_metadata?.full_name || "User"}
-                      </p>
-                      <p className="text-[10px] text-stone-400 truncate">{user.email || ""}</p>
+                  <div className="absolute top-full right-0 mt-2 w-52 bg-white border border-stone-200 rounded-xl shadow-xl shadow-stone-900/10 py-1.5 z-50 origin-top-right">
+                    <div className="px-4 py-3 border-b border-stone-100 flex items-center gap-3">
+                      <Avatar
+                        user={displayUser}
+                        photoFailed={photoFailed}
+                        onError={() => setPhotoFailed(true)}
+                        size="w-9 h-9"
+                        textSize="text-sm"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-stone-900 truncate">
+                          {user.displayName || "User"}
+                        </p>
+                        <p className="text-[10px] text-stone-400 truncate">{user.email || ""}</p>
+                      </div>
                     </div>
+                    <Link
+                      href="/profile"
+                      onClick={() => setAvatarOpen(false)}
+                      className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-stone-600 hover:text-persimmon hover:bg-stone-50 transition-colors"
+                    >
+                      <User size={15} />
+                      My Profile
+                    </Link>
+                    <Link
+                      href="/orders"
+                      onClick={() => setAvatarOpen(false)}
+                      className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-stone-600 hover:text-persimmon hover:bg-stone-50 transition-colors"
+                    >
+                      <Package size={15} />
+                      My Orders
+                    </Link>
+                    {isAdmin && (
+                      <Link
+                        href="/admin"
+                        onClick={() => setAvatarOpen(false)}
+                        className="flex items-center gap-2.5 px-4 py-2.5 text-sm text-stone-600 hover:text-emerald-700 hover:bg-emerald-50 transition-colors"
+                      >
+                        <ShieldCheck size={15} />
+                        Admin Panel
+                      </Link>
+                    )}
                     <button
                       onClick={handleSignOut}
                       className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-stone-600 hover:text-red-600 hover:bg-red-50 transition-colors"
@@ -149,16 +222,20 @@ export default function Navbar() {
             ) : (
               <Link
                 href="/login"
-                className="inline-flex items-center gap-1.5 text-sm text-stone-500 hover:text-persimmon transition-colors pr-3 border-r border-stone-200 mr-2"
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-stone-500 hover:text-persimmon transition-colors px-2 py-1.5"
               >
                 <User size={16} />
                 Sign In
               </Link>
             )}
 
+            {/* Vertical divider before the cart */}
+            <div className="w-px h-6 bg-stone-200 mx-1" aria-hidden="true" />
+
+            {/* Cart — far right */}
             <button
               onClick={() => setCartOpen(true)}
-              className="relative p-2.5 rounded-xl hover:bg-stone-100 transition-colors"
+              className="relative p-2.5 rounded-xl flex items-center justify-center hover:bg-stone-100 transition-colors"
               aria-label="Open cart"
             >
               <ShoppingCart className="w-5 h-5 text-stone-700" />
@@ -169,9 +246,10 @@ export default function Navbar() {
               )}
             </button>
 
+            {/* Mobile hamburger */}
             <button
               onClick={() => setOpen((v) => !v)}
-              className="md:hidden p-2.5 rounded-xl hover:bg-stone-100 transition-colors"
+              className="md:hidden p-2.5 rounded-xl flex items-center justify-center hover:bg-stone-100 transition-colors"
               aria-label="Toggle menu"
             >
               {open ? (
@@ -183,6 +261,7 @@ export default function Navbar() {
           </div>
         </div>
 
+        {/* Mobile navigation */}
         {open && (
           <nav className="md:hidden pb-4 border-t border-stone-100 pt-4">
             <div className="flex flex-col gap-1">

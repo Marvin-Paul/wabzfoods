@@ -4,7 +4,8 @@ import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
-import { DEFAULT_SETTINGS } from "@/lib/supabase-data";
+import { auth } from "@/lib/firebaseClient";
+import { DEFAULT_SETTINGS, LOYALTY, pointsForOrder, pointsToDiscount } from "@/lib/supabase-data";
 import { useCart } from "@/components/CartContext";
 import { Image } from "@/components/ui/image";
 import {
@@ -17,6 +18,11 @@ import {
   ShoppingBag,
   Soup,
   ArrowRight,
+  Smartphone,
+  Banknote,
+  BadgePercent,
+  Gift,
+  Check,
 } from "lucide-react";
 
 function useInView(options = {}) {
@@ -66,16 +72,117 @@ export default function Checkout() {
     address: "",
     notes: "",
     order_type: "delivery",
+    payment_method: "pay_on_delivery",
+    payment_reference: "",
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
+  // Loyalty + saved addresses (signed-in customers only).
+  const [profile, setProfile] = useState(null);
+  const [redeemPoints, setRedeemPoints] = useState(false);
+
+  // Promo code state.
+  const [promoInput, setPromoInput] = useState("");
+  const [promo, setPromo] = useState(null);
+  const [promoError, setPromoError] = useState("");
+  const [promoLoading, setPromoLoading] = useState(false);
+
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
+  // Load the customer's loyalty balance and saved addresses when signed in.
+  useEffect(() => {
+    const fbUser = auth.currentUser;
+    if (!fbUser?.email) return;
+    let cancelled = false;
+    supabase
+      .from("profiles")
+      .select("points, addresses, full_name, phone")
+      .eq("email", fbUser.email)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (cancelled || !data) return;
+        setProfile(data);
+        setForm((f) => ({
+          ...f,
+          customer_name: f.customer_name || data.full_name || "",
+          phone: f.phone || data.phone || "",
+        }));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Delivery orders carry the configured delivery fee; pickup orders don't.
-  const deliveryFee =
-    form.order_type === "delivery" ? Number(settings?.delivery_fee) || 0 : 0;
-  const grandTotal = total + deliveryFee;
+  const deliveryFee = form.order_type === "delivery" ? Number(settings?.delivery_fee) || 0 : 0;
+
+  // Promo discount (validated against the promo_codes table).
+  const promoDiscount = promo
+    ? Math.min(
+        promo.discount_type === "percent"
+          ? Math.round(((total + deliveryFee) * promo.discount_value) / 100)
+          : promo.discount_value,
+        promo.max_discount || Number.MAX_SAFE_INTEGER
+      )
+    : 0;
+
+  // Loyalty points: exchange 100 points for UGX 5,000 off.
+  const balancePoints = Number(profile?.points) || 0;
+  const pointsDiscount = redeemPoints ? pointsToDiscount(balancePoints) : 0;
+
+  const discountTotal = promoDiscount + pointsDiscount;
+  const grandTotal = Math.max(0, total + deliveryFee - discountTotal);
+
+  const applyPromo = async () => {
+    const code = promoInput.trim().toUpperCase();
+    if (!code) return;
+    setPromoError("");
+    setPromoLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from("promo_codes")
+        .select("*")
+        .eq("code", code)
+        .maybeSingle();
+      if (error || !data) {
+        setPromoError("That promo code doesn't exist.");
+        setPromo(null);
+        return;
+      }
+      if (!data.active) {
+        setPromoError("That promo code is no longer active.");
+        setPromo(null);
+        return;
+      }
+      if (data.expires_at && new Date(data.expires_at) < new Date()) {
+        setPromoError("That promo code has expired.");
+        setPromo(null);
+        return;
+      }
+      if (data.max_uses && data.used_count >= data.max_uses) {
+        setPromoError("That promo code has reached its usage limit.");
+        setPromo(null);
+        return;
+      }
+      const subtotal = total + deliveryFee;
+      if (subtotal < Number(data.min_order || 0)) {
+        setPromoError(
+          `This code needs a minimum order of UGX ${Number(data.min_order).toLocaleString()}.`
+        );
+        setPromo(null);
+        return;
+      }
+      setPromo(data);
+      setPromoInput("");
+    } catch {
+      setPromoError("Couldn't validate that code. Please try again.");
+      setPromo(null);
+    } finally {
+      setPromoLoading(false);
+    }
+  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -85,19 +192,39 @@ export default function Checkout() {
       setError("Please complete your name, phone and delivery address.");
       return;
     }
+    if (
+      ["momo", "airtel"].includes(form.payment_method) &&
+      !form.payment_reference.replace(/\D/g, "")
+    ) {
+      setError("Enter the phone number you'll pay from for mobile money.");
+      return;
+    }
     setSubmitting(true);
     try {
       const orderId = "order_" + Date.now();
+      const fbUser = auth.currentUser;
+      const pointsEarned = pointsForOrder(total);
+      const pointsUsed = redeemPoints
+        ? Math.floor(balancePoints / LOYALTY.redeemUnit) * LOYALTY.redeemUnit
+        : 0;
       const { error: orderError } = await supabase.from("orders").insert({
         order_id: orderId,
+        user_id: fbUser?.uid || null,
         order_type: form.order_type,
         status: "pending",
         payment_status: "unpaid",
+        payment_method: form.payment_method,
+        payment_reference: form.payment_reference.trim(),
+        promo_code: promo?.code || null,
+        discount_amount: discountTotal,
+        points_earned: pointsEarned,
+        points_used: pointsUsed,
         total_amount: grandTotal,
         customer_name: form.customer_name,
         phone: form.phone,
         address: form.address,
         notes: form.notes,
+        status_updated_at: new Date().toISOString(),
       });
       if (orderError) throw orderError;
 
@@ -113,6 +240,23 @@ export default function Checkout() {
         );
         if (itemsError) throw itemsError;
       }
+
+      // Bump the promo usage count.
+      if (promo) {
+        await supabase
+          .from("promo_codes")
+          .update({ used_count: (promo.used_count || 0) + 1 })
+          .eq("code", promo.code);
+      }
+
+      // Update the customer's loyalty balance (earn minus redeemed).
+      if (fbUser?.email) {
+        await supabase
+          .from("profiles")
+          .update({ points: balancePoints - pointsUsed + pointsEarned })
+          .eq("email", fbUser.email);
+      }
+
       clearCart();
       router.push("/order-success?session_id=" + orderId);
     } catch (err) {
@@ -329,6 +473,138 @@ export default function Checkout() {
                 />
               </div>
 
+              {/* Payment method */}
+              <div>
+                <label className="text-[11px] font-semibold uppercase tracking-[0.15em] text-stone-500">
+                  Payment Method
+                </label>
+                <div className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {[
+                    { key: "pay_on_delivery", label: "Cash on Delivery", icon: Banknote },
+                    { key: "momo", label: "MTN MoMo", icon: Smartphone },
+                    { key: "airtel", label: "Airtel Money", icon: Smartphone },
+                  ].map((m) => {
+                    const Icon = m.icon;
+                    const active = form.payment_method === m.key;
+                    return (
+                      <button
+                        key={m.key}
+                        type="button"
+                        onClick={() => set("payment_method", m.key)}
+                        className={`flex items-center gap-2.5 px-4 py-3 rounded-xl border text-sm font-medium transition-all duration-200 ${
+                          active
+                            ? "bg-stone-900 text-white border-stone-900 shadow-lg shadow-stone-900/10"
+                            : "bg-stone-50 border border-stone-200 text-stone-600 hover:border-stone-400"
+                        }`}
+                      >
+                        <Icon size={16} className={active ? "text-persimmon" : ""} />
+                        {m.label}
+                        {active && <Check size={14} className="ml-auto text-persimmon" />}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {["momo", "airtel"].includes(form.payment_method) && (
+                  <div className="mt-3 p-4 rounded-xl bg-persimmon/5 border border-persimmon/15">
+                    <label className="text-[11px] font-semibold uppercase tracking-[0.15em] text-stone-600">
+                      {form.payment_method === "momo" ? "MTN MoMo" : "Airtel Money"} Number
+                    </label>
+                    <input
+                      value={form.payment_reference}
+                      onChange={(e) => set("payment_reference", e.target.value)}
+                      inputMode="tel"
+                      placeholder="+256 700 000 000"
+                      className="mt-1.5 w-full px-3 py-2.5 bg-white border border-stone-200 rounded-xl text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-persimmon focus:ring-1 focus:ring-persimmon/20 transition-all"
+                    />
+                    <p className="text-[11px] text-stone-500 mt-1.5">
+                      We&apos;ll confirm payment by sending a mobile money request to this number.
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* Promo code */}
+              <div>
+                <label className="text-[11px] font-semibold uppercase tracking-[0.15em] text-stone-500 flex items-center gap-1.5">
+                  <BadgePercent size={13} /> Promo Code{" "}
+                  <span className="font-normal normal-case text-stone-400">(optional)</span>
+                </label>
+                {promo ? (
+                  <div className="mt-2 flex items-center justify-between p-3.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                    <div className="flex items-center gap-2.5">
+                      <BadgePercent size={16} className="text-emerald-600" />
+                      <div>
+                        <p className="text-sm font-semibold text-emerald-800">{promo.code}</p>
+                        <p className="text-[11px] text-emerald-700">
+                          {promo.discount_type === "percent"
+                            ? `${promo.discount_value}% off applied`
+                            : `UGX ${Number(promo.discount_value).toLocaleString()} off applied`}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPromo(null)}
+                      className="text-xs font-medium text-emerald-700 hover:underline"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ) : (
+                  <div className="mt-2 flex gap-2">
+                    <input
+                      value={promoInput}
+                      onChange={(e) => setPromoInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          applyPromo();
+                        }
+                      }}
+                      placeholder="e.g. WELCOME10"
+                      className="flex-1 px-3 py-2.5 bg-stone-50 border border-stone-200 rounded-xl text-sm text-stone-900 uppercase placeholder:text-stone-400 placeholder:normal-case focus:outline-none focus:border-persimmon focus:ring-1 focus:ring-persimmon/20 transition-all"
+                    />
+                    <button
+                      type="button"
+                      onClick={applyPromo}
+                      disabled={promoLoading || !promoInput.trim()}
+                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl border border-stone-300 text-sm font-medium text-stone-700 hover:bg-stone-100 disabled:opacity-50 transition-all"
+                    >
+                      {promoLoading ? <Loader2 size={14} className="animate-spin" /> : "Apply"}
+                    </button>
+                  </div>
+                )}
+                {promoError && <p className="text-xs text-red-600 mt-1.5">{promoError}</p>}
+              </div>
+
+              {/* Loyalty points */}
+              {profile && balancePoints >= LOYALTY.redeemUnit && (
+                <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <Gift size={16} className="text-amber-600 mt-0.5 shrink-0" />
+                    <div>
+                      <p className="text-sm font-semibold text-amber-900">
+                        {balancePoints.toLocaleString()} loyalty points
+                      </p>
+                      <p className="text-[11px] text-amber-800 mt-0.5">
+                        Redeem for UGX {pointsToDiscount(balancePoints).toLocaleString()} off this
+                        order.
+                      </p>
+                    </div>
+                  </div>
+                  <label className="flex items-center gap-2 text-xs font-medium text-amber-900 shrink-0">
+                    Use
+                    <input
+                      type="checkbox"
+                      checked={redeemPoints}
+                      onChange={(e) => setRedeemPoints(e.target.checked)}
+                      className="w-4 h-4 accent-amber-500"
+                    />
+                  </label>
+                </div>
+              )}
+
               {error && (
                 <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
                   {error}
@@ -349,7 +625,9 @@ export default function Checkout() {
                 )}
               </button>
               <p className="text-[11px] text-stone-400 text-center">
-                No online payment needed — you&apos;ll pay in cash on delivery or pickup.
+                {form.payment_method === "pay_on_delivery"
+                  ? "Pay in cash on delivery or pickup."
+                  : `You'll get a ${form.payment_method === "momo" ? "MTN MoMo" : "Airtel Money"} payment request at ${form.payment_reference || "your number"}.`}
               </p>
             </form>
           </AnimatedSection>
@@ -392,6 +670,24 @@ export default function Checkout() {
                     <div className="flex items-center justify-between text-sm text-stone-500">
                       <span>Delivery fee</span>
                       <span className="tabular-nums">UGX {deliveryFee.toLocaleString()}</span>
+                    </div>
+                  )}
+                  {promoDiscount > 0 && (
+                    <div className="flex items-center justify-between text-sm text-emerald-600">
+                      <span>Promo ({promo.code})</span>
+                      <span className="tabular-nums">-UGX {promoDiscount.toLocaleString()}</span>
+                    </div>
+                  )}
+                  {pointsDiscount > 0 && (
+                    <div className="flex items-center justify-between text-sm text-amber-600">
+                      <span>Points discount</span>
+                      <span className="tabular-nums">-UGX {pointsDiscount.toLocaleString()}</span>
+                    </div>
+                  )}
+                  {pointsForOrder(total) > 0 && (
+                    <div className="flex items-center justify-between text-xs text-stone-400">
+                      <span>You&apos;ll earn</span>
+                      <span className="tabular-nums">+{pointsForOrder(total)} points</span>
                     </div>
                   )}
                   <div className="flex items-center justify-between pt-2">

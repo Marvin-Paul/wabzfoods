@@ -206,6 +206,8 @@ function EmptyStateContent({ query, filter, onClear, onBrowse, onSearch }) {
 
 import { supabase } from "@/lib/supabaseClient";
 import { mapFoodProduct, DEFAULT_SETTINGS } from "@/lib/supabase-data";
+import { onAuthStateChanged } from "firebase/auth";
+import { auth } from "@/lib/firebaseClient";
 import { Image } from "@/components/ui/image";
 import MenuItemCard from "@/components/MenuItemCard";
 import { useCart } from "@/components/CartContext";
@@ -450,18 +452,18 @@ export default function Home() {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("all");
+  const [dietFilter, setDietFilter] = useState("");
+  const [spiceFilter, setSpiceFilter] = useState("");
   const [query, setQuery] = useState("");
   const [settings, setSettings] = useState(null);
   const [greetingUser, setGreetingUser] = useState(null);
   const { addItem, setOpen } = useCart();
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user) {
-        const name = session.user.user_metadata?.full_name;
-        if (name) setGreetingUser(name);
-      }
+    const unsubscribe = onAuthStateChanged(auth, (fbUser) => {
+      if (fbUser?.displayName) setGreetingUser(fbUser.displayName);
     });
+    return () => unsubscribe();
   }, []);
 
   useEffect(() => {
@@ -485,6 +487,8 @@ export default function Home() {
     let list = products;
     if (filter !== "all") list = list.filter((p) => p.category === filter);
     if (query) list = list.filter((p) => p.name.toLowerCase().includes(query.toLowerCase()));
+    if (dietFilter) list = list.filter((p) => (p.dietary || []).includes(dietFilter));
+    if (spiceFilter) list = list.filter((p) => (p.spice_level || "") === spiceFilter);
     const map = new Map();
     for (const p of list) {
       const cat = p.category || "Other";
@@ -492,7 +496,7 @@ export default function Home() {
       map.get(cat).push(p);
     }
     return map;
-  }, [products, filter, query]);
+  }, [products, filter, query, dietFilter, spiceFilter]);
 
   /* ── Curated picks: 2 featured local + 2 featured fast ── */
   const curatedCards = useMemo(() => {
@@ -866,6 +870,53 @@ export default function Home() {
           </div>
         </AnimatedSection>
 
+        {/* Dietary & Spice Filter Chips */}
+        <AnimatedSection>
+          <div className="flex flex-wrap gap-2 mb-12 -mt-6 md:-mt-8">
+            <span className="inline-flex items-center self-center text-[10px] font-semibold uppercase tracking-[0.15em] text-stone-400 mr-1">
+              Dietary
+            </span>
+            {["Vegetarian", "Halal"].map((t) => {
+              const key = t.toLowerCase();
+              const active = dietFilter === key;
+              return (
+                <button
+                  key={key}
+                  onClick={() => setDietFilter(active ? "" : key)}
+                  className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-medium transition-all duration-300 ${
+                    active
+                      ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/20"
+                      : "bg-white text-stone-500 border border-stone-200 hover:border-emerald-400 hover:text-emerald-700"
+                  }`}
+                >
+                  {t}
+                  {active && <X size={12} />}
+                </button>
+              );
+            })}
+            <span className="inline-flex items-center self-center text-[10px] font-semibold uppercase tracking-[0.15em] text-stone-400 mx-2">
+              Spice
+            </span>
+            {["mild", "medium", "hot"].map((s) => {
+              const active = spiceFilter === s;
+              return (
+                <button
+                  key={s}
+                  onClick={() => setSpiceFilter(active ? "" : s)}
+                  className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-medium capitalize transition-all duration-300 ${
+                    active
+                      ? "bg-persimmon text-white shadow-md shadow-persimmon/20"
+                      : "bg-white text-stone-500 border border-stone-200 hover:border-persimmon hover:text-persimmon"
+                  }`}
+                >
+                  {s}
+                  {active && <X size={12} />}
+                </button>
+              );
+            })}
+          </div>
+        </AnimatedSection>
+
         {/* Loading State */}
         {loading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
@@ -888,6 +939,8 @@ export default function Home() {
             onClear={() => {
               setQuery("");
               setFilter("all");
+              setDietFilter("");
+              setSpiceFilter("");
             }}
             onBrowse={(cat) => {
               router.push(cat === "local" ? "/local" : "/fast");

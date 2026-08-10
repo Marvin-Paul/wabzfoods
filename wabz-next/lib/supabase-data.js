@@ -138,6 +138,8 @@ export function mapFoodProduct(item) {
     available: item.is_available !== false,
     prep: item.prep_time || defaultPrep(catCode),
     kcal: item.calories || defaultKcal(catCode),
+    dietary: Array.isArray(item.dietary) ? item.dietary : [],
+    spice_level: item.spice_level || "",
   };
 }
 
@@ -173,6 +175,12 @@ export function mapOrder(o, itemNames) {
     order_type: o.order_type,
     status: o.status || "pending",
     payment_status: o.payment_status || "unpaid",
+    payment_method: o.payment_method || "",
+    payment_reference: o.payment_reference || "",
+    promo_code: o.promo_code || "",
+    discount_amount: Number(o.discount_amount) || 0,
+    points_earned: o.points_earned || 0,
+    points_used: o.points_used || 0,
     created_date: o.created_at,
     created_at: o.created_at,
     total: o.total_amount,
@@ -182,10 +190,27 @@ export function mapOrder(o, itemNames) {
     address: o.address || "",
     notes: o.notes || "",
     items: (o.order_items || []).map((i) => ({
+      item_id: i.item_id,
       qty: i.quantity,
       name: (itemNames && itemNames[i.item_id]) || i.item_id || "Item",
       price: i.price,
       customizations: i.customizations,
     })),
   };
+}
+
+// Loyalty config shared by checkout, profile and orders pages.
+export const LOYALTY = {
+  earnPerUgx: 1000, // 1 point per 1,000 UGX spent
+  redeemUnit: 100, // redeem in units of 100 points
+  redeemValue: 5000, // each 100 points = UGX 5,000 off
+};
+
+export function pointsForOrder(total) {
+  return Math.floor(Number(total) / LOYALTY.earnPerUgx);
+}
+
+export function pointsToDiscount(points) {
+  const units = Math.floor(Math.max(0, points) / LOYALTY.redeemUnit);
+  return units * LOYALTY.redeemValue;
 }

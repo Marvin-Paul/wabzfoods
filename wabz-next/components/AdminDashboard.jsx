@@ -14,6 +14,7 @@ import {
   Loader2,
   ChevronRight,
   CircleDollarSign,
+  Download,
 } from "lucide-react";
 
 /* ── Helpers ── */
@@ -201,7 +202,7 @@ function Empty({ message, icon: Icon }) {
 function RevenueChart({ data, period }) {
   if (!data || data.length === 0) return null;
 
-  const maxRevenue = Math.max(...data.map((d) => d.revenue));
+  const maxRevenue = Math.max(...data.map((d) => d.revenue), 1);
   const barWidth = Math.max(24, Math.min(48, 600 / data.length - 8));
   const chartHeight = 180;
   const chartWidth = data.length * (barWidth + 8) + 40;
@@ -492,14 +493,89 @@ export default function AdminDashboard({
     };
   }, [effectiveOrders, period]);
 
-  // Trend data for revenue chart
+  // Trend data for revenue chart (real orders when available)
   const trendData = useMemo(() => {
     const days = period === "7d" ? 7 : period === "14d" ? 14 : 30;
-    return generateTrendData(days);
-  }, [period]);
+    if (effectiveOrders.length === 0) return generateTrendData(days);
+    const buckets = new Map();
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      buckets.set(d.toDateString(), {
+        date: d,
+        dayName: d.toLocaleDateString("en-US", { weekday: "short" }),
+        dateStr: d.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+        revenue: 0,
+        orders: 0,
+      });
+    }
+    for (const o of effectiveOrders) {
+      const d = new Date(o.created_date);
+      const bucket = buckets.get(d.toDateString());
+      if (!bucket) continue;
+      bucket.revenue += Number(o.total || 0);
+      bucket.orders += 1;
+    }
+    return [...buckets.values()];
+  }, [effectiveOrders, period]);
 
-  // Top items
-  const topItems = useMemo(() => generateTopItems(8), []);
+  // Top items from real order line items
+  const topItems = useMemo(() => {
+    if (effectiveOrders.length === 0) return generateTopItems(8);
+    const counts = new Map();
+    for (const o of effectiveOrders) {
+      for (const it of o.items || []) {
+        const cur = counts.get(it.name) || { orders: 0, revenue: 0 };
+        cur.orders += it.qty || 1;
+        cur.revenue += (it.qty || 1) * Number(it.price || 0);
+        counts.set(it.name, cur);
+      }
+    }
+    return [...counts.entries()]
+      .map(([name, v]) => ({ name, ...v }))
+      .sort((a, b) => b.orders - a.orders)
+      .slice(0, 8);
+  }, [effectiveOrders]);
+
+  // CSV export of the current order set
+  const exportCsv = () => {
+    const headers = [
+      "Order ID",
+      "Customer",
+      "Phone",
+      "Order Type",
+      "Items",
+      "Payment Method",
+      "Payment Status",
+      "Status",
+      "Total (UGX)",
+      "Created",
+    ];
+    const rows = effectiveOrders.map((o) => [
+      o.id,
+      o.customer_name || "",
+      o.phone || "",
+      o.order_type || "",
+      (o.items || []).map((i) => `${i.qty}x ${i.name}`).join(" | "),
+      (o.payment_method || "").replace(/_/g, " "),
+      o.payment_status || "",
+      o.status || "",
+      Number(o.total || 0),
+      new Date(o.created_date).toISOString(),
+    ]);
+    const csv = [headers, ...rows]
+      .map((r) => r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(","))
+      .join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `wabz-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
 
   if (loading) {
     return (
@@ -519,23 +595,35 @@ export default function AdminDashboard({
             Real-time overview of your restaurant&apos;s performance
           </p>
         </div>
-        <div className="flex items-center gap-1 bg-canvas border border-hairline rounded-sm p-0.5">
-          {[
-            { value: "7d", label: "7 Days" },
-            { value: "14d", label: "14 Days" },
-            { value: "30d", label: "30 Days" },
-          ].map((p) => (
-            <button
-              key={p.value}
-              onClick={() => setPeriod(p.value)}
-              className={cn(
-                "px-3 py-1.5 text-[11px] font-medium rounded-[3px] transition-all duration-150",
-                period === p.value ? "bg-ink text-canvas shadow-sm" : "text-ink-mute hover:text-ink"
-              )}
-            >
-              {p.label}
-            </button>
-          ))}
+        <div className="flex items-center gap-2">
+          <button
+            onClick={exportCsv}
+            className="inline-flex items-center gap-1.5 text-[11px] font-medium px-3 py-1.5 rounded-[3px] bg-canvas border border-hairline text-ink-mute hover:text-ink hover:border-hairline-strong transition-all duration-150"
+            title="Export visible orders as CSV"
+          >
+            <Download size={12} />
+            Export CSV
+          </button>
+          <div className="flex items-center gap-1 bg-canvas border border-hairline rounded-sm p-0.5">
+            {[
+              { value: "7d", label: "7 Days" },
+              { value: "14d", label: "14 Days" },
+              { value: "30d", label: "30 Days" },
+            ].map((p) => (
+              <button
+                key={p.value}
+                onClick={() => setPeriod(p.value)}
+                className={cn(
+                  "px-3 py-1.5 text-[11px] font-medium rounded-[3px] transition-all duration-150",
+                  period === p.value
+                    ? "bg-ink text-canvas shadow-sm"
+                    : "text-ink-mute hover:text-ink"
+                )}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 

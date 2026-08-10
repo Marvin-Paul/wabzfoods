@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
+import { adminWrite } from "@/lib/adminApi";
 import { useToast } from "@/components/ui/use-toast";
 import MediaPicker from "./MediaPicker/MediaPicker";
 import { X } from "lucide-react";
@@ -15,7 +16,12 @@ const EMPTY = {
   available: true,
   featured: false,
   subcategory: "",
+  dietary: [],
+  spice_level: "",
 };
+
+const DIETARY_OPTIONS = ["Vegetarian", "Vegan", "Halal", "Gluten-Free"];
+const SPICE_LEVELS = ["", "mild", "medium", "hot"];
 
 export default function ProductForm({ product, onClose }) {
   const { toast } = useToast();
@@ -87,6 +93,8 @@ export default function ProductForm({ product, onClose }) {
       category_id: categoryId,
       is_available: !!form.available,
       is_featured: !!form.featured,
+      dietary: form.dietary,
+      spice_level: form.spice_level,
     };
 
     if (!payload.name) {
@@ -101,24 +109,10 @@ export default function ProductForm({ product, onClose }) {
     }
 
     try {
-      let result;
       if (isEdit) {
-        result = await supabase
-          .from("food_items")
-          .update(payload)
-          .eq("item_id", product.id)
-          .select();
+        await adminWrite("food_items", "update", payload, { item_id: product.id });
       } else {
-        result = await supabase.from("food_items").insert(payload).select();
-      }
-
-      if (result.error) {
-        toast({
-          title: "Database error",
-          description: result.error.message,
-        });
-        setSaving(false);
-        return;
+        await adminWrite("food_items", "insert", payload);
       }
 
       toast({
@@ -221,6 +215,56 @@ export default function ProductForm({ product, onClose }) {
           </div>
 
           <MediaPicker value={form.image_url} onChange={(url) => setField("image_url", url)} />
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="text-xs font-medium uppercase tracking-wider text-ink-mute">
+                Dietary
+              </label>
+              <div className="mt-1.5 flex flex-wrap gap-2">
+                {DIETARY_OPTIONS.map((d) => {
+                  const active = (form.dietary || []).includes(d);
+                  return (
+                    <button
+                      type="button"
+                      key={d}
+                      onClick={() =>
+                        setField(
+                          "dietary",
+                          active
+                            ? (form.dietary || []).filter((x) => x !== d)
+                            : [...(form.dietary || []), d]
+                        )
+                      }
+                      className={`px-3 py-1.5 rounded-sm text-xs font-medium border transition-all ${
+                        active
+                          ? "bg-emerald text-on-emerald border-emerald"
+                          : "bg-canvas text-ink-mute border-hairline-strong hover:border-emerald/40"
+                      }`}
+                    >
+                      {d}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-medium uppercase tracking-wider text-ink-mute">
+                Spice Level
+              </label>
+              <select
+                value={form.spice_level}
+                onChange={(e) => setField("spice_level", e.target.value)}
+                className="mt-1.5 w-full px-3 py-2 bg-canvas border border-hairline-strong rounded-sm text-sm text-ink focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary/20 transition-all"
+              >
+                {SPICE_LEVELS.map((s) => (
+                  <option key={s || "none"} value={s}>
+                    {s === "" ? "— None —" : s.charAt(0).toUpperCase() + s.slice(1)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
 
           <div className="flex gap-6">
             <label className="flex items-center gap-2 cursor-pointer">

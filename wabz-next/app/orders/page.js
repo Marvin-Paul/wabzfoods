@@ -3,7 +3,10 @@
 import React, { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
+import { onAuthStateChanged } from "firebase/auth";
+import { auth } from "@/lib/firebaseClient";
 import { mapOrder } from "@/lib/supabase-data";
+import { useCart } from "@/components/CartContext";
 import {
   Package,
   ArrowRight,
@@ -15,6 +18,8 @@ import {
   Clock,
   Phone,
   Soup,
+  UserRound,
+  RotateCcw,
 } from "lucide-react";
 
 /* ── Entrance animation hook ── */
@@ -112,11 +117,37 @@ function StatusTracker({ status }) {
 }
 
 export default function MyOrders() {
+  const [user, setUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [mode, setMode] = useState("phone"); // "account" (signed in) | "phone" (guest/fallback)
   const [phone, setPhone] = useState("");
   const [phoneInput, setPhoneInput] = useState("");
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const nameMapRef = useRef({});
+  const productsRef = useRef({}); // item_id -> full product, for reorder
+  const { addItem, updateQty, setOpen } = useCart();
+
+  // Re-add every item from a past order to the cart, preserving quantities.
+  const reorder = (o) => {
+    o.items?.forEach((it) => {
+      const p = productsRef.current[it.item_id];
+      if (!p) return;
+      addItem(p);
+      if (it.qty > 1) updateQty(p.id, it.qty - 1);
+    });
+    setOpen(true);
+  };
+
+  // Track the signed-in Google account; account mode is the default when signed in.
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (fbUser) => {
+      setUser(fbUser);
+      setMode(fbUser ? "account" : "phone");
+      setAuthReady(true);
+    });
+    return () => unsubscribe();
+  }, []);
 
   // Restore the last phone used for "My Orders"
   useEffect(() => {
@@ -131,9 +162,8 @@ export default function MyOrders() {
     }
   }, []);
 
-  // Orders are matched against the phone number used at checkout, so one
-  // customer never sees another customer's orders.
   const phoneKey = phone.replace(/\D/g, "").slice(-9);
+  const accountKey = user?.uid || null;
 
   const changePhone = () => {
     setPhone("");
@@ -156,29 +186,45 @@ export default function MyOrders() {
     setPhone(cleaned);
   };
 
+  // Load orders by account (user_id) when signed in, or by phone number otherwise.
   useEffect(() => {
-    if (!phone) return;
+    if (mode === "account" && !accountKey) return;
+    if (mode === "phone" && !phone) return;
     let cancelled = false;
-    const load = () =>
-      supabase
+    const load = () => {
+      let query = supabase
         .from("orders")
         .select("*, order_items(*)")
-        .ilike("phone", `%${phoneKey}%`)
         .order("created_at", { ascending: false })
-        .limit(50)
+        .limit(50);
+      if (mode === "account") {
+        query = query.eq("user_id", accountKey);
+      } else {
+        query = query.ilike("phone", `%${phoneKey}%`);
+      }
+      return query
         .then(({ data }) => {
           if (!cancelled) setOrders((data || []).map((o) => mapOrder(o, nameMapRef.current)));
         })
         .catch((err) => console.error("Orders fetch failed:", err));
+    };
     supabase
       .from("food_items")
-      .select("item_id, name")
+      .select("item_id, name, price, image_url")
       .then(({ data }) => {
         const m = {};
+        const pm = {};
         (data || []).forEach((f) => {
           m[f.item_id] = f.name;
+          pm[f.item_id] = {
+            id: f.item_id,
+            name: f.name,
+            price: f.price,
+            image_url: f.image_url || "",
+          };
         });
         nameMapRef.current = m;
+        productsRef.current = pm;
       })
       .catch(() => {})
       .finally(() => {
@@ -192,7 +238,10 @@ export default function MyOrders() {
       cancelled = true;
       clearInterval(interval);
     };
-  }, [phone, phoneKey]);
+  }, [mode, accountKey, phone, phoneKey]);
+
+  const inAccountMode = mode === "account" && !!accountKey;
+  const showPhonePrompt = mode === "phone";
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-stone-50/80 to-white">
@@ -211,7 +260,7 @@ export default function MyOrders() {
                 Track your orders in real time — from the kitchen to your doorstep.
               </p>
             </div>
-            {phone && (
+            {showPhonePrompt && phone && (
               <button
                 onClick={changePhone}
                 className="shrink-0 inline-flex items-center gap-1.5 text-xs font-medium text-stone-500 hover:text-persimmon transition-colors"
@@ -222,7 +271,54 @@ export default function MyOrders() {
           </div>
         </AnimatedSection>
 
-        {!phone && (
+        {/* Mode switcher */}
+        {authReady && (
+          <AnimatedSection delay={40}>
+            <div className="flex flex-wrap items-center gap-2 mb-6">
+              {user ? (
+                <>
+                  <button
+                    onClick={() => setMode("account")}
+                    className={`inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded-full border transition-all duration-200 ${
+                      inAccountMode
+                        ? "bg-stone-900 text-white border-stone-900 shadow-sm"
+                        : "bg-white text-stone-600 border-stone-200 hover:border-stone-400"
+                    }`}
+                  >
+                    <UserRound size={13} /> My account orders
+                  </button>
+                  <button
+                    onClick={() => setMode("phone")}
+                    className={`inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded-full border transition-all duration-200 ${
+                      mode === "phone"
+                        ? "bg-stone-900 text-white border-stone-900 shadow-sm"
+                        : "bg-white text-stone-600 border-stone-200 hover:border-stone-400"
+                    }`}
+                  >
+                    <Phone size={13} /> Track by phone
+                  </button>
+                </>
+              ) : null}
+            </div>
+          </AnimatedSection>
+        )}
+
+        {!authReady ? (
+          /* Waiting for the auth state to resolve */
+          <div className="space-y-4">
+            {[...Array(3)].map((_, i) => (
+              <div
+                key={i}
+                className="h-44 bg-white rounded-2xl border border-stone-200 animate-pulse p-6"
+              >
+                <div className="h-4 w-1/3 bg-stone-100 rounded mb-4" />
+                <div className="h-6 w-1/2 bg-stone-100 rounded mb-3" />
+                <div className="h-3 w-full bg-stone-100 rounded" />
+              </div>
+            ))}
+          </div>
+        ) : showPhonePrompt && !phone ? (
+          /* Phone prompt (guests, or signed-in users who chose "Track by phone") */
           <AnimatedSection delay={80}>
             <div className="bg-white rounded-2xl border border-stone-200/80 shadow-xl shadow-stone-900/5 p-6 md:p-8 max-w-2xl">
               <div className="w-12 h-12 rounded-2xl bg-persimmon/10 flex items-center justify-center mb-4">
@@ -253,12 +349,21 @@ export default function MyOrders() {
                   View Orders <ArrowRight size={15} />
                 </button>
               </div>
+              {user && (
+                <p className="text-xs text-stone-400 mt-4">
+                  Signed in as <span className="font-medium text-stone-600">{user.email}</span> —{" "}
+                  <button
+                    onClick={() => setMode("account")}
+                    className="text-persimmon hover:underline font-medium"
+                  >
+                    view my account orders instead
+                  </button>
+                </p>
+              )}
             </div>
           </AnimatedSection>
-        )}
-
-        {/* Loading */}
-        {!phone ? null : loading ? (
+        ) : loading ? (
+          /* Loading */
           <div className="space-y-4">
             {[...Array(3)].map((_, i) => (
               <div
@@ -282,7 +387,9 @@ export default function MyOrders() {
                 No orders yet
               </h2>
               <p className="text-sm text-stone-500 mb-8">
-                No orders found for {phone}. Double-check the number you used when ordering.
+                {inAccountMode
+                  ? "No orders have been placed from your account yet."
+                  : `No orders found for ${phone}. Double-check the number you used when ordering.`}
               </p>
               <Link
                 href="/"
@@ -296,16 +403,22 @@ export default function MyOrders() {
                 />
               </Link>
               <button
-                onClick={changePhone}
+                onClick={() => (inAccountMode ? setMode("phone") : changePhone())}
                 className="mt-4 text-xs text-stone-500 hover:text-persimmon transition-colors underline underline-offset-2"
               >
-                Use a different phone number
+                {inAccountMode ? "Track by phone instead" : "Use a different phone number"}
               </button>
             </div>
           </AnimatedSection>
         ) : (
           /* Orders list */
           <div className="space-y-5">
+            {inAccountMode && (
+              <p className="text-xs text-stone-400 flex items-center gap-1.5">
+                <UserRound size={12} />
+                Signed in as <span className="font-medium text-stone-600">{user?.email}</span>
+              </p>
+            )}
             {orders.map((o, idx) => (
               <AnimatedSection key={o.id} delay={Math.min(idx * 80, 400)}>
                 <div className="bg-white rounded-2xl border border-stone-200/80 shadow-md shadow-stone-900/5 p-5 md:p-6 hover:shadow-lg hover:border-stone-300 transition-all duration-300">
@@ -361,6 +474,30 @@ export default function MyOrders() {
                       Status
                     </p>
                     <StatusTracker status={o.status} />
+                  </div>
+
+                  {/* Actions */}
+                  <div className="mt-4 pt-4 border-t border-stone-100 flex items-center justify-between gap-3">
+                    <span className="text-xs text-stone-400">
+                      {o.payment_status === "paid"
+                        ? "Paid"
+                        : o.payment_method === "momo"
+                          ? "Pay via MTN MoMo"
+                          : o.payment_method === "airtel"
+                            ? "Pay via Airtel Money"
+                            : o.order_type === "delivery"
+                              ? "Pay on delivery"
+                              : "Pay on pickup"}
+                      {o.discount_amount > 0 &&
+                        ` · ${o.promo_code ? o.promo_code + " " : ""}discount`}
+                    </span>
+                    <button
+                      onClick={() => reorder(o)}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-persimmon hover:text-stone-900 border border-persimmon/30 hover:border-stone-900 px-4 py-2 rounded-xl transition-all duration-200"
+                    >
+                      <RotateCcw size={13} />
+                      Order Again
+                    </button>
                   </div>
                 </div>
               </AnimatedSection>

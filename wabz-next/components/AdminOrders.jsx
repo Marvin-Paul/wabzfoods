@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useRef } from "react";
 import { supabase } from "@/lib/supabaseClient";
+import { adminWrite } from "@/lib/adminApi";
 import { mapOrder } from "@/lib/supabase-data";
 
 const STATUSES = ["pending", "preparing", "ready", "out_for_delivery", "delivered", "cancelled"];
@@ -48,8 +49,12 @@ export default function AdminOrders() {
   }, []);
 
   const updateStatus = async (id, status) => {
-    await supabase.from("orders").update({ status }).eq("order_id", id);
-    setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, status } : o)));
+    try {
+      await adminWrite("orders", "update", { status }, { order_id: id });
+      setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, status } : o)));
+    } catch (err) {
+      console.error("Failed to update order status:", err.message);
+    }
   };
 
   const visible = orders.filter((o) => (filter === "all" ? true : o.status === filter));

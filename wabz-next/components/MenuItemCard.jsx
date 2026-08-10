@@ -78,10 +78,23 @@ export default function MenuItemCard({ product, onAdd }) {
           {/* Card Body */}
           <CardContent className="p-5">
             {/* Category Tag */}
-            <div className="flex items-center gap-2 mb-3">
+            <div className="flex items-center gap-2 mb-3 flex-wrap">
               <span className="text-[10px] font-semibold uppercase tracking-[0.15em] text-stone-400 bg-stone-100 px-2.5 py-1 rounded-md">
                 {product.category || "Other"}
               </span>
+              {(product.dietary || []).map((d) => (
+                <span
+                  key={d}
+                  className="text-[10px] font-semibold uppercase tracking-[0.15em] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-1 rounded-md"
+                >
+                  {d}
+                </span>
+              ))}
+              {product.spice_level && (
+                <span className="text-[10px] font-semibold uppercase tracking-[0.15em] bg-persimmon/10 text-persimmon border border-persimmon/20 px-2.5 py-1 rounded-md">
+                  {product.spice_level} spice
+                </span>
+              )}
             </div>
 
             {/* Name & Price */}
