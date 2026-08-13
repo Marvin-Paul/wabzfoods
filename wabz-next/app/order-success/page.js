@@ -123,8 +123,8 @@ export default function OrderSuccess() {
         order.total
       ).toLocaleString()}. Please confirm.`
     : "";
-  const waHref = order?.phone
-    ? `https://wa.me/${order.phone.replace(/\D/g, "")}?text=${encodeURIComponent(whatsappMessage)}`
+  const waHref = order
+    ? `https://wa.me/256741253151?text=${encodeURIComponent(whatsappMessage)}`
     : null;
 
   const copySummary = async () => {
@@ -235,7 +235,10 @@ export default function OrderSuccess() {
                   </ul>
                   {order.discount_amount > 0 && (
                     <div className="flex items-center justify-between mt-2 text-sm text-emerald-600">
-                      <span>Discount{order.promo_code ? ` (${order.promo_code})` : ""}</span>
+                      <span>
+                        Discount
+                        {order.promo_code ? ` (${order.promo_code})` : ""}
+                      </span>
                       <span className="tabular-nums">
                         -UGX {Number(order.discount_amount).toLocaleString()}
                       </span>

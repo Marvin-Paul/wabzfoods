@@ -31,7 +31,7 @@ export default function RootLayout({
             <Navbar />
             <CartDrawer />
             <main className="flex-1">{children}</main>
-            <WhatsAppChatWidget />
+            <WhatsAppChatWidget phoneNumber="+256741253151" />
             <Footer />
           </ToastProvider>
         </CartProvider>

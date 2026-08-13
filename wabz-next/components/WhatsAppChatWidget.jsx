@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 
 /* ── Configuration defaults ── */
 const DEFAULT_PROPS = {
-  phoneNumber: "+256700123456",
+  phoneNumber: "+256741253151",
   message: "Hello! I'm interested in your services and would like more information.",
   tooltip: "Chat with us on WhatsApp",
   position: { bottom: 24, right: 24 },

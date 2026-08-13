@@ -309,7 +309,11 @@ export default function Checkout() {
     if (isOpen) {
       minsUntil = close > open ? close - cur : 24 * 60 - cur + close;
     }
-    return { isOpen, minsUntil, hours: `${opening_time} \u2013 ${closing_time}` };
+    return {
+      isOpen,
+      minsUntil,
+      hours: `${opening_time} \u2013 ${closing_time}`,
+    };
   })();
 
   return (
@@ -480,9 +484,31 @@ export default function Checkout() {
                 </label>
                 <div className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {[
-                    { key: "pay_on_delivery", label: "Cash on Delivery", icon: Banknote },
-                    { key: "momo", label: "MTN MoMo", icon: Smartphone },
-                    { key: "airtel", label: "Airtel Money", icon: Smartphone },
+                    {
+                      key: "pay_on_delivery",
+                      label: "Cash on Delivery",
+                      icon: Banknote,
+                    },
+                    {
+                      key: "momo",
+                      label: "MTN MoMo",
+                      icon: Smartphone,
+                      activeClass:
+                        "bg-[#003057] text-[#FFC400] border-[#003057] shadow-lg shadow-[#003057]/20",
+                      inactiveClass:
+                        "bg-[#FFC400]/10 border border-[#FFC400]/50 text-stone-700 hover:border-[#FFC400]",
+                      iconClass: "text-[#FFC400]",
+                    },
+                    {
+                      key: "airtel",
+                      label: "Airtel Money",
+                      icon: Smartphone,
+                      activeClass:
+                        "bg-[#E20010] text-white border-[#E20010] shadow-lg shadow-[#E20010]/20",
+                      inactiveClass:
+                        "bg-red-50 border border-red-200 text-stone-700 hover:border-[#E20010]/60",
+                      iconClass: "text-[#E20010]",
+                    },
                   ].map((m) => {
                     const Icon = m.icon;
                     const active = form.payment_method === m.key;
@@ -493,20 +519,33 @@ export default function Checkout() {
                         onClick={() => set("payment_method", m.key)}
                         className={`flex items-center gap-2.5 px-4 py-3 rounded-xl border text-sm font-medium transition-all duration-200 ${
                           active
-                            ? "bg-stone-900 text-white border-stone-900 shadow-lg shadow-stone-900/10"
-                            : "bg-stone-50 border border-stone-200 text-stone-600 hover:border-stone-400"
+                            ? m.activeClass ||
+                              "bg-stone-900 text-white border-stone-900 shadow-lg shadow-stone-900/10"
+                            : m.inactiveClass ||
+                              "bg-stone-50 border border-stone-200 text-stone-600 hover:border-stone-400"
                         }`}
                       >
-                        <Icon size={16} className={active ? "text-persimmon" : ""} />
+                        <Icon size={16} className={active ? m.iconClass || "text-persimmon" : ""} />
                         {m.label}
-                        {active && <Check size={14} className="ml-auto text-persimmon" />}
+                        {active && (
+                          <Check
+                            size={14}
+                            className={`ml-auto ${m.key === "pay_on_delivery" ? "text-persimmon" : m.key === "momo" ? "text-[#FFC400]" : "text-white"}`}
+                          />
+                        )}
                       </button>
                     );
                   })}
                 </div>
 
                 {["momo", "airtel"].includes(form.payment_method) && (
-                  <div className="mt-3 p-4 rounded-xl bg-persimmon/5 border border-persimmon/15">
+                  <div
+                    className={`mt-3 p-4 rounded-xl border ${
+                      form.payment_method === "momo"
+                        ? "bg-[#FFC400]/10 border-[#FFC400]/40"
+                        : "bg-red-50 border-red-200"
+                    }`}
+                  >
                     <label className="text-[11px] font-semibold uppercase tracking-[0.15em] text-stone-600">
                       {form.payment_method === "momo" ? "MTN MoMo" : "Airtel Money"} Number
                     </label>
