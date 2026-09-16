@@ -161,6 +161,18 @@ const FALLBACK_PRODUCTS = [
   },
 ];
 
+function fallbackFoodPayload(product, categoryId) {
+  return {
+    name: product.name,
+    description: product.description,
+    price: product.price,
+    image_url: product.image_url || "",
+    category_id: categoryId,
+    is_available: product.available !== false,
+    is_featured: !!product.featured,
+  };
+}
+
 import {
   Plus,
   Pencil,
@@ -188,31 +200,63 @@ export default function AdminMenu() {
   const [page, setPage] = useState(0);
   const rowsPerPage = 10;
 
-  const load = () =>
-    supabase
-      .from("food_items")
-      .select("*, categories!inner(category_code)")
-      .order("item_id", { ascending: true })
-      .then(({ data, error }) => {
-        if (error) {
-          console.error("Failed to load products:", error.message);
-          setProducts(FALLBACK_PRODUCTS);
-          return;
-        }
-        if (data && data.length > 0) {
-          setProducts(data.map(mapFoodProduct));
-        } else {
-          setProducts(FALLBACK_PRODUCTS);
-        }
-      })
-      .catch((err) => {
-        console.error("Failed to load products:", err);
-        // Only use fallback if we have nothing — don't replace real data
-        setProducts((prev) => (prev.length > 0 ? prev : FALLBACK_PRODUCTS));
-      });
+  const load = async () => {
+    try {
+      const { data, error } = await supabase
+        .from("food_items")
+        .select("*, categories!inner(category_code)")
+        .order("item_id", { ascending: true });
+
+      if (error) throw error;
+      if (data && data.length > 0) {
+        setProducts(data.map((item) => ({ ...mapFoodProduct(item), _fallback: false })));
+        return;
+      }
+
+      // Promote the admin's initial menu into the same table used by customers.
+      const { data: categories, error: categoryError } = await supabase
+        .from("categories")
+        .select("category_id, category_code");
+      if (categoryError) throw categoryError;
+
+      const categoryIds = Object.fromEntries(
+        (categories || []).map((category) => [category.category_code, category.category_id])
+      );
+      if (!categoryIds.local || !categoryIds.fast || !categoryIds.drinks) {
+        throw new Error("Menu categories are not seeded yet.");
+      }
+
+      await Promise.all(
+        FALLBACK_PRODUCTS.map((product) =>
+          adminWrite("food_items", "insert", fallbackFoodPayload(product, categoryIds[product.category]))
+        )
+      );
+
+      const { data: seeded, error: seededError } = await supabase
+        .from("food_items")
+        .select("*, categories!inner(category_code)")
+        .order("item_id", { ascending: true });
+      if (seededError) throw seededError;
+      setProducts((seeded || []).map((item) => ({ ...mapFoodProduct(item), _fallback: false })));
+    } catch (err) {
+      console.error("Failed to load or seed products:", err);
+      // Demo rows are explicitly marked so they can never be mistaken for database rows.
+      setProducts((prev) =>
+        prev.length > 0 ? prev : FALLBACK_PRODUCTS.map((product) => ({ ...product, _fallback: true }))
+      );
+    }
+  };
 
   useEffect(() => {
-    load().finally(() => setLoading(false));
+    let cancelled = false;
+    const initialize = async () => {
+      await load();
+      if (!cancelled) setLoading(false);
+    };
+    initialize();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Reset to first page when search or filter changes
@@ -222,8 +266,7 @@ export default function AdminMenu() {
   }, [searchQuery, categoryFilter]);
 
   const toggleAvailable = async (p) => {
-    const isFallback = p.id > 100;
-    if (!isFallback) {
+    if (!p._fallback) {
       try {
         await adminWrite("food_items", "update", { is_available: !p.available }, { item_id: p.id });
       } catch (err) {
@@ -239,8 +282,7 @@ export default function AdminMenu() {
 
   const remove = async (p) => {
     if (!confirm(`Delete "${p.name}"? This cannot be undone.`)) return;
-    const isFallback = p.id > 100;
-    if (!isFallback) {
+    if (!p._fallback) {
       try {
         await adminWrite("food_items", "delete", null, { item_id: p.id });
       } catch (err) {

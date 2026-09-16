@@ -205,7 +205,7 @@ function EmptyStateContent({ query, filter, onClear, onBrowse, onSearch }) {
 }
 
 import { supabase } from "@/lib/supabaseClient";
-import { mapFoodProduct, DEFAULT_SETTINGS } from "@/lib/supabase-data";
+import { mapFoodProduct, DEFAULT_SETTINGS, MOCK_FOOD_PRODUCTS } from "@/lib/supabase-data";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "@/lib/firebaseClient";
 import { Image } from "@/components/ui/image";
@@ -473,7 +473,12 @@ export default function Home() {
         .select("*, categories!inner(category_code)")
         .eq("is_available", true)
         .order("item_id", { ascending: true })
-        .then(({ data }) => (data || []).map(mapFoodProduct)),
+        .then(({ data, error }) => {
+          if (error) throw error;
+          const mapped = (data || []).map(mapFoodProduct);
+          return mapped.length > 0 ? mapped : MOCK_FOOD_PRODUCTS;
+        })
+        .catch(() => MOCK_FOOD_PRODUCTS),
       Promise.resolve(DEFAULT_SETTINGS),
     ])
       .then(([products, settings]) => {
