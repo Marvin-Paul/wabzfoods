@@ -133,13 +133,9 @@ export default function Track() {
     const interval = setInterval(() => load(), 4000);
     const channel = supabase
       .channel(`track-orders-${phoneKey || "anon"}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "orders" },
-        () => {
-          if (!cancelled) load();
-        }
-      )
+      .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, () => {
+        if (!cancelled) load();
+      })
       .subscribe();
     return () => {
       cancelled = true;

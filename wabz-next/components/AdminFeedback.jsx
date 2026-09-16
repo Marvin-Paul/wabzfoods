@@ -54,9 +54,7 @@ export default function AdminFeedback() {
   const [selected, setSelected] = useState(() => new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
   const supportsRead = rows.some((r) => Object.prototype.hasOwnProperty.call(r, "is_read"));
-  const supportsPublish = rows.some((r) =>
-    Object.prototype.hasOwnProperty.call(r, "is_published")
-  );
+  const supportsPublish = rows.some((r) => Object.prototype.hasOwnProperty.call(r, "is_published"));
 
   const load = async () => {
     try {
@@ -116,9 +114,7 @@ export default function AdminFeedback() {
       const payload = { is_published };
       if (is_published && supportsRead) payload.is_read = true;
       await adminWrite("feedback", "update", payload, { id });
-      setRows((prev) =>
-        prev.map((r) => (r.id === id ? { ...r, ...payload } : r))
-      );
+      setRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...payload } : r)));
       toast({
         title: is_published ? "Published to website" : "Unpublished",
         description: is_published
@@ -256,9 +252,7 @@ export default function AdminFeedback() {
   }
 
   const unread = supportsRead ? rows.filter((r) => !r.is_read).length : 0;
-  const publishedCount = supportsPublish
-    ? rows.filter((r) => r.is_published).length
-    : 0;
+  const publishedCount = supportsPublish ? rows.filter((r) => r.is_published).length : 0;
 
   return (
     <div className="space-y-4">
@@ -286,7 +280,11 @@ export default function AdminFeedback() {
                 onClick={() => bulkSetPublished(false)}
                 className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 border border-hairline-strong rounded-sm text-ink-mute hover:text-ink disabled:opacity-50"
               >
-                {bulkBusy ? <Loader2 size={12} className="animate-spin" /> : <GlobeLock size={12} />}
+                {bulkBusy ? (
+                  <Loader2 size={12} className="animate-spin" />
+                ) : (
+                  <GlobeLock size={12} />
+                )}
                 Unpublish
               </button>
             </>
@@ -308,8 +306,8 @@ export default function AdminFeedback() {
         <div className="bg-canvas border border-hairline rounded-sm p-3 flex items-start gap-2">
           <AlertCircle size={14} className="text-ink-mute shrink-0 mt-0.5" />
           <p className="text-xs text-ink-mute leading-relaxed">
-            Publish to website needs the{" "}
-            <code className="text-[11px]">is_published</code> column. Run{" "}
+            Publish to website needs the <code className="text-[11px]">is_published</code> column.
+            Run{" "}
             <code className="text-[11px]">
               supabase/migrations/20260328_feedback_is_published.sql
             </code>{" "}

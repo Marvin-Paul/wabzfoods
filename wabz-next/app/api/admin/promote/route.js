@@ -56,8 +56,7 @@ export async function POST(request) {
       .select("is_admin")
       .ilike("email", callerEmail)
       .maybeSingle();
-    const bootstrapSelf =
-      isBootstrapEmail(callerEmail) && targetEmail === callerEmail;
+    const bootstrapSelf = isBootstrapEmail(callerEmail) && targetEmail === callerEmail;
     if (!caller?.is_admin && !bootstrapSelf) {
       return NextResponse.json({ error: "You don't have admin access." }, { status: 403 });
     }

@@ -191,7 +191,10 @@ export const ORDER_STATUSES = [
  */
 export function normalizeOrderStatus(status) {
   if (!status) return "pending";
-  const raw = String(status).trim().toLowerCase().replace(/[\s-]+/g, "_");
+  const raw = String(status)
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
   if (raw === "completed" || raw === "complete" || raw === "done") return "delivered";
   if (raw === "confirmed" || raw === "accepted" || raw === "placed" || raw === "new") {
     return "pending";

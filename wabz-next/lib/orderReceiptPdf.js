@@ -130,8 +130,7 @@ export function buildOrderReceiptPdf(order, options = {}) {
 
   // Status + payment chips (right column)
   const statusLabel = String(order.status || "pending").replace(/_/g, " ");
-  const payLabel =
-    order.payment_status === "paid" ? "Paid" : paymentLabel(order.payment_method);
+  const payLabel = order.payment_status === "paid" ? "Paid" : paymentLabel(order.payment_method);
   const orderType =
     order.order_type === "delivery"
       ? "Delivery"
@@ -149,14 +148,17 @@ export function buildOrderReceiptPdf(order, options = {}) {
 
   doc.setFontSize(10);
   doc.setTextColor(...BRAND.carbon);
-  doc.text(statusLabel.replace(/\b\w/g, (c) => c.toUpperCase()), pageW - margin, chipY + 5, {
-    align: "right",
-  });
+  doc.text(
+    statusLabel.replace(/\b\w/g, (c) => c.toUpperCase()),
+    pageW - margin,
+    chipY + 5,
+    {
+      align: "right",
+    }
+  );
 
   doc.setFontSize(8);
-  doc.setTextColor(
-    ...(order.payment_status === "paid" ? BRAND.emerald : [180, 83, 9])
-  );
+  doc.setTextColor(...(order.payment_status === "paid" ? BRAND.emerald : [180, 83, 9]));
   doc.text(payLabel, pageW - margin, chipY + 10, { align: "right" });
 
   y += 8;
@@ -303,11 +305,7 @@ export function buildOrderReceiptPdf(order, options = {}) {
   y += 10;
   doc.setFontSize(7);
   doc.setTextColor(...BRAND.stone400);
-  doc.text(
-    `${businessName}  ·  Order confirmation slip  ·  ${shortId(order.id)}`,
-    margin,
-    y
-  );
+  doc.text(`${businessName}  ·  Order confirmation slip  ·  ${shortId(order.id)}`, margin, y);
 
   // Bottom accent
   const pageH = doc.internal.pageSize.getHeight();

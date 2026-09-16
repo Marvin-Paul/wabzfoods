@@ -15,10 +15,7 @@ function get(key) {
   const m = env.match(new RegExp(`^${key}=(.*)$`, "m"));
   if (!m) return null;
   let v = m[1].trim();
-  if (
-    (v.startsWith('"') && v.endsWith('"')) ||
-    (v.startsWith("'") && v.endsWith("'"))
-  ) {
+  if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
     try {
       v = JSON.parse(v);
     } catch {
@@ -60,7 +57,12 @@ try {
 } catch (e) {
   console.log("credential_works", false);
   console.log("error_code", e.code || e.errorInfo?.code || e.name);
-  console.log("error_kind", String(e.message || "").split("\n")[0].slice(0, 120));
+  console.log(
+    "error_kind",
+    String(e.message || "")
+      .split("\n")[0]
+      .slice(0, 120)
+  );
 } finally {
   if (app) {
     try {

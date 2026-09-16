@@ -1,16 +1,9 @@
 "use client";
 
-import {
-  getRedirectResult,
-  signInWithPopup,
-  signInWithRedirect,
-} from "firebase/auth";
+import { getRedirectResult, signInWithPopup, signInWithRedirect } from "firebase/auth";
 import { auth, googleProvider } from "@/lib/firebaseClient";
 
-const REDIRECT_FALLBACK_CODES = new Set([
-  "auth/popup-blocked",
-  "auth/cancelled-popup-request",
-]);
+const REDIRECT_FALLBACK_CODES = new Set(["auth/popup-blocked", "auth/cancelled-popup-request"]);
 
 /**
  * Prefer popup sign-in; if the browser blocks it, fall back to full-page redirect.

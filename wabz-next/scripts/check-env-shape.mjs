@@ -14,10 +14,7 @@ function get(key) {
   const m = env.match(new RegExp(`^${key}=(.*)$`, "m"));
   if (!m) return null;
   let v = m[1].trim();
-  if (
-    (v.startsWith('"') && v.endsWith('"')) ||
-    (v.startsWith("'") && v.endsWith("'"))
-  ) {
+  if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
     try {
       v = JSON.parse(v);
     } catch {
@@ -54,20 +51,15 @@ try {
   faOk = !!j && typeof j === "object";
   faKeys = Object.keys(j || {});
   faPid = j.project_id || "";
-  faPkOk =
-    typeof j.private_key === "string" &&
-    j.private_key.includes("BEGIN PRIVATE KEY");
-  faEmailOk =
-    typeof j.client_email === "string" && j.client_email.includes("@");
+  faPkOk = typeof j.private_key === "string" && j.private_key.includes("BEGIN PRIVATE KEY");
+  faEmailOk = typeof j.client_email === "string" && j.client_email.includes("@");
 } catch (e) {
   console.log("fa_parse_error_kind", e.name);
 }
 console.log("fa_parse_ok", faOk);
 console.log(
   "fa_has_required_keys",
-  ["type", "project_id", "private_key", "client_email"].every((k) =>
-    faKeys.includes(k)
-  )
+  ["type", "project_id", "private_key", "client_email"].every((k) => faKeys.includes(k))
 );
 console.log("fa_private_key_pem", faPkOk);
 console.log("fa_project_id_set", !!faPid);

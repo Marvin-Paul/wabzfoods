@@ -19,7 +19,6 @@ import {
 import DownloadOrderPdfButton from "@/components/DownloadOrderPdfButton";
 import { downloadOrdersReportPdf } from "@/lib/ordersReportPdf";
 
-
 /* ── Helpers ── */
 
 function cn(...classes) {
@@ -473,10 +472,7 @@ export default function AdminDashboard({
       const oldest =
         orderCreatedAt(periodOrders[periodOrders.length - 1]) ||
         new Date(newest.getTime() - 6 * 86400000);
-      const spanDays = Math.min(
-        30,
-        Math.max(1, Math.ceil((newest - oldest) / 86400000) + 1)
-      );
+      const spanDays = Math.min(30, Math.max(1, Math.ceil((newest - oldest) / 86400000) + 1));
       const buckets = new Map();
       for (let i = spanDays - 1; i >= 0; i--) {
         const d = new Date(newest);
@@ -570,9 +566,7 @@ export default function AdminDashboard({
       o.customer_name || "",
       o.phone || "",
       o.order_type || "",
-      (o.items || o.order_items || [])
-        .map((i) => `${lineQty(i)}x ${lineName(i)}`)
-        .join(" | "),
+      (o.items || o.order_items || []).map((i) => `${lineQty(i)}x ${lineName(i)}`).join(" | "),
       (o.payment_method || "").replace(/_/g, " "),
       o.payment_status || "",
       o.status || "",
@@ -596,8 +590,7 @@ export default function AdminDashboard({
   const exportPdf = async () => {
     try {
       await downloadOrdersReportPdf(periodOrders, {
-        periodLabel:
-          period === "all" ? "All time" : `Last ${periodLabel(period)}`,
+        periodLabel: period === "all" ? "All time" : `Last ${periodLabel(period)}`,
       });
     } catch (err) {
       console.error("Orders PDF export failed:", err);

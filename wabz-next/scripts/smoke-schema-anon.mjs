@@ -44,7 +44,17 @@ console.log("col_status_updated_at", await hasCol("orders", "status_updated_at")
 
 const settings = await sb.from("site_settings").select("*").eq("id", 1).maybeSingle();
 if (settings.error) console.log("settings_star_err", settings.error.code);
-else console.log("settings_cols", Object.keys(settings.data || {}).sort().join(","));
+else
+  console.log(
+    "settings_cols",
+    Object.keys(settings.data || {})
+      .sort()
+      .join(",")
+  );
 
-const food = await sb.from("food_items").select("item_id,name,is_available").eq("is_available", true).limit(3);
+const food = await sb
+  .from("food_items")
+  .select("item_id,name,is_available")
+  .eq("is_available", true)
+  .limit(3);
 console.log("menu_sample_count", food.data?.length ?? 0, food.error?.message || "ok");

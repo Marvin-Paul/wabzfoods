@@ -464,7 +464,7 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-      Promise.all([
+    Promise.all([
       supabase
         .from("food_items")
         .select("*, categories!inner(category_code)")
@@ -1293,8 +1293,8 @@ export default function Home() {
             {testimonialsReady && testimonials.length === 0 ? (
               <div className="max-w-md mx-auto text-center py-8">
                 <p className="text-sm text-stone-600 leading-relaxed">
-                  Customer reviews will appear here once they are published from the admin
-                  Feedback tab.
+                  Customer reviews will appear here once they are published from the admin Feedback
+                  tab.
                 </p>
               </div>
             ) : (

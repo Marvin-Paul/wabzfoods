@@ -3,14 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { adminListUsers, adminPromoteUser } from "@/lib/adminApi";
 import { useToast } from "@/components/ui/use-toast";
-import {
-  AlertCircle,
-  Loader2,
-  Mail,
-  Shield,
-  UserCheck,
-  UserPlus,
-} from "lucide-react";
+import { AlertCircle, Loader2, Mail, Shield, UserCheck, UserPlus } from "lucide-react";
 
 function formatJoined(iso) {
   if (!iso) return "—";
@@ -59,7 +52,9 @@ export default function AdminUsers() {
   }, []);
 
   const promote = async (email) => {
-    const target = String(email || "").trim().toLowerCase();
+    const target = String(email || "")
+      .trim()
+      .toLowerCase();
     if (!target) return;
     setPromotingEmail(target);
     setPromoteBusy(true);
@@ -115,15 +110,12 @@ export default function AdminUsers() {
           Promote to admin
         </h3>
         <p className="text-xs text-ink-mute mt-1 mb-4 leading-relaxed">
-          Accounts appear here after someone signs in with Google. Promote an
-          existing profile so they can open this panel.
+          Accounts appear here after someone signs in with Google. Promote an existing profile so
+          they can open this panel.
         </p>
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
           <div className="relative flex-1 w-full">
-            <Mail
-              size={15}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-faint"
-            />
+            <Mail size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-faint" />
             <input
               value={promoteInput}
               onChange={(e) => setPromoteInput(e.target.value)}
@@ -160,11 +152,7 @@ export default function AdminUsers() {
                 : "bg-accent-tomato/5 text-accent-tomato border-accent-tomato/20"
             }`}
           >
-            {promoteResult.type === "success" ? (
-              <UserCheck size={14} />
-            ) : (
-              <AlertCircle size={14} />
-            )}
+            {promoteResult.type === "success" ? <UserCheck size={14} /> : <AlertCircle size={14} />}
             {promoteResult.message}
           </div>
         )}
@@ -243,9 +231,7 @@ export default function AdminUsers() {
                       key={email}
                       className="border-b border-hairline last:border-0 hover:bg-canvas-soft/40 transition-colors"
                     >
-                      <td className="px-4 py-3 text-ink font-medium">
-                        {u.full_name || "—"}
-                      </td>
+                      <td className="px-4 py-3 text-ink font-medium">{u.full_name || "—"}</td>
                       <td className="px-4 py-3 text-ink-mute">{email}</td>
                       <td className="px-4 py-3 text-ink-mute">{u.phone || "—"}</td>
                       <td className="px-4 py-3 text-ink tabular-nums">

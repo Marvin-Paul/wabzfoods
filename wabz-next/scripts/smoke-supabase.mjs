@@ -14,10 +14,7 @@ function get(key) {
   const m = env.match(new RegExp(`^${key}=(.*)$`, "m"));
   if (!m) return null;
   let v = m[1].trim();
-  if (
-    (v.startsWith('"') && v.endsWith('"')) ||
-    (v.startsWith("'") && v.endsWith("'"))
-  ) {
+  if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
     try {
       v = JSON.parse(v);
     } catch {
@@ -33,10 +30,7 @@ const sr = get("SUPABASE_SERVICE_ROLE_KEY");
 
 async function probe(label, client, table, select = "*") {
   try {
-    const { data, error, status } = await client
-      .from(table)
-      .select(select)
-      .limit(1);
+    const { data, error, status } = await client.from(table).select(select).limit(1);
     if (error) {
       console.log(label, "FAIL", error.code || error.message);
       return false;
@@ -104,7 +98,12 @@ await probe("orders_svc", service, "orders", "order_id,status,status_updated_at"
   if (!error) console.log("claim_promo_rpc OK (no-op on missing)");
   else if (/Could not find the function|PGRST202|42883/i.test(error.message || error.code || ""))
     console.log("claim_promo_rpc MISSING", error.code || error.message);
-  else console.log("claim_promo_rpc callable", error.code || "ok-ish", String(error.message).slice(0, 60));
+  else
+    console.log(
+      "claim_promo_rpc callable",
+      error.code || "ok-ish",
+      String(error.message).slice(0, 60)
+    );
 }
 
 // status_updated_at column?

@@ -104,9 +104,7 @@ export default function FeedbackForm({
           >
             <Star
               size={18}
-              className={
-                n <= rating ? "text-accent-tomato fill-accent-tomato" : "text-ink-faint"
-              }
+              className={n <= rating ? "text-accent-tomato fill-accent-tomato" : "text-ink-faint"}
             />
           </button>
         ))}

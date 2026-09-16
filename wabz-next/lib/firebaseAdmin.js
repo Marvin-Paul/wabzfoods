@@ -19,7 +19,9 @@ function loadServiceAccount() {
     parsed = JSON.parse(raw);
   } catch {
     // Next/dotenv sometimes leaves surrounding quotes; try once more.
-    const trimmed = String(raw).trim().replace(/^['"]|['"]$/g, "");
+    const trimmed = String(raw)
+      .trim()
+      .replace(/^['"]|['"]$/g, "");
     try {
       parsed = JSON.parse(trimmed);
     } catch {
