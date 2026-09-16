@@ -228,7 +228,11 @@ export default function AdminMenu() {
 
       await Promise.all(
         FALLBACK_PRODUCTS.map((product) =>
-          adminWrite("food_items", "insert", fallbackFoodPayload(product, categoryIds[product.category]))
+          adminWrite(
+            "food_items",
+            "insert",
+            fallbackFoodPayload(product, categoryIds[product.category])
+          )
         )
       );
 
@@ -242,7 +246,9 @@ export default function AdminMenu() {
       console.error("Failed to load or seed products:", err);
       // Demo rows are explicitly marked so they can never be mistaken for database rows.
       setProducts((prev) =>
-        prev.length > 0 ? prev : FALLBACK_PRODUCTS.map((product) => ({ ...product, _fallback: true }))
+        prev.length > 0
+          ? prev
+          : FALLBACK_PRODUCTS.map((product) => ({ ...product, _fallback: true }))
       );
     }
   };

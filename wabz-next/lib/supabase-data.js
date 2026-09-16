@@ -205,7 +205,8 @@ export const MOCK_FOOD_PRODUCTS = [
   {
     id: 1001,
     name: "Rolex",
-    description: "Ugandan street-food classic — chapati rolled with eggs, vegetables, and a hint of chilli.",
+    description:
+      "Ugandan street-food classic — chapati rolled with eggs, vegetables, and a hint of chilli.",
     price: 5000,
     image_url: "https://images.unsplash.com/photo-1626200419199-391ae4be7a41?w=600&q=80",
     category: "local",
@@ -220,7 +221,8 @@ export const MOCK_FOOD_PRODUCTS = [
   {
     id: 1002,
     name: "Matooke with Groundnut Sauce",
-    description: "Steamed green bananas served with rich, creamy groundnut sauce and a side of posho.",
+    description:
+      "Steamed green bananas served with rich, creamy groundnut sauce and a side of posho.",
     price: 12000,
     image_url: "https://images.unsplash.com/photo-1604329760661-e71dc83f8f26?w=600&q=80",
     category: "local",
@@ -235,7 +237,8 @@ export const MOCK_FOOD_PRODUCTS = [
   {
     id: 1003,
     name: "Luwombo",
-    description: "Tender chicken steamed in banana leaves with a savoury peanut sauce — a Buganda royal dish.",
+    description:
+      "Tender chicken steamed in banana leaves with a savoury peanut sauce — a Buganda royal dish.",
     price: 15000,
     image_url: "https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=600&q=80",
     category: "local",
@@ -250,7 +253,8 @@ export const MOCK_FOOD_PRODUCTS = [
   {
     id: 1004,
     name: "Katogo",
-    description: "Hearty Ugandan breakfast stew — beans and green bananas simmered in a rich tomato base.",
+    description:
+      "Hearty Ugandan breakfast stew — beans and green bananas simmered in a rich tomato base.",
     price: 8000,
     image_url: "https://images.unsplash.com/photo-1547592180-85f173990554?w=600&q=80",
     category: "local",
@@ -265,7 +269,8 @@ export const MOCK_FOOD_PRODUCTS = [
   {
     id: 1005,
     name: "Posho with Beans",
-    description: "Smooth maize flour posho served with seasoned red beans — simple, filling, and comforting.",
+    description:
+      "Smooth maize flour posho served with seasoned red beans — simple, filling, and comforting.",
     price: 6000,
     image_url: "https://images.unsplash.com/photo-1512058564366-18510be2db19?w=600&q=80",
     category: "local",
@@ -296,7 +301,8 @@ export const MOCK_FOOD_PRODUCTS = [
   {
     id: 2002,
     name: "Classic Burger",
-    description: "Juicy beef patty with lettuce, tomato, cheese, and our signature smoky sauce in a toasted bun.",
+    description:
+      "Juicy beef patty with lettuce, tomato, cheese, and our signature smoky sauce in a toasted bun.",
     price: 15000,
     image_url: "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=600&q=80",
     category: "fast",
@@ -326,7 +332,8 @@ export const MOCK_FOOD_PRODUCTS = [
   {
     id: 2004,
     name: "Loaded Fries",
-    description: "Golden fries loaded with melted cheese, jalapeños, sour cream, and crispy bacon bits.",
+    description:
+      "Golden fries loaded with melted cheese, jalapeños, sour cream, and crispy bacon bits.",
     price: 12000,
     image_url: "https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=600&q=80",
     category: "fast",
@@ -341,7 +348,8 @@ export const MOCK_FOOD_PRODUCTS = [
   {
     id: 2005,
     name: "Grilled Chicken Wrap",
-    description: "Smoky grilled chicken strips with fresh veggies, hummus, and garlic sauce in a warm tortilla.",
+    description:
+      "Smoky grilled chicken strips with fresh veggies, hummus, and garlic sauce in a warm tortilla.",
     price: 14000,
     image_url: "https://images.unsplash.com/photo-1626700051175-6818013e1d4f?w=600&q=80",
     category: "fast",
@@ -356,7 +364,8 @@ export const MOCK_FOOD_PRODUCTS = [
   {
     id: 2006,
     name: "Samosa (3 pcs)",
-    description: "Crispy golden pastry triangles filled with spiced beef and onions — perfect snack.",
+    description:
+      "Crispy golden pastry triangles filled with spiced beef and onions — perfect snack.",
     price: 5000,
     image_url: "https://images.unsplash.com/photo-1601050690597-df0568f70950?w=600&q=80",
     category: "fast",
