@@ -67,6 +67,7 @@ export default function AddFoodDialog({ open, onClose, onSave, editItem, categor
       });
       onClose();
     } catch (err) {
+      // onSave already toasted; keep dialog open for retry.
       console.error("Save error:", err);
     } finally {
       setSaving(false);

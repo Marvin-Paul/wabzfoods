@@ -2,6 +2,7 @@
 
 import React from "react";
 import { Check, Package, CookingPot, Bike, Home } from "lucide-react";
+import { normalizeOrderStatus } from "@/lib/supabase-data";
 
 const STEPS = [
   { key: "pending", label: "Order Placed", icon: Package, time: "Just now" },
@@ -12,9 +13,10 @@ const STEPS = [
 ];
 
 export default function LiveOrderTracker({ status }) {
-  const order = ["pending", "preparing", "ready", "out_for_delivery", "delivered"];
-  const idx = order.indexOf(status);
-  const cancelled = status === "cancelled";
+  const normalized = normalizeOrderStatus(status);
+  const order = STEPS.map((s) => s.key);
+  const idx = order.indexOf(normalized);
+  const cancelled = normalized === "cancelled";
 
   if (cancelled) {
     return (
@@ -28,7 +30,7 @@ export default function LiveOrderTracker({ status }) {
   return (
     <div className="mt-6 space-y-1">
       {STEPS.map((s, i) => {
-        const done = i <= idx;
+        const done = idx >= 0 && i <= idx;
         const active = i === idx;
         const Icon = s.icon;
 
@@ -48,7 +50,7 @@ export default function LiveOrderTracker({ status }) {
               {i < STEPS.length - 1 && (
                 <div
                   className={`w-0.5 h-10 transition-all duration-300 ${
-                    done ? "bg-persimmon" : "bg-stone-200"
+                    idx >= 0 && i < idx ? "bg-persimmon" : "bg-stone-200"
                   }`}
                 />
               )}

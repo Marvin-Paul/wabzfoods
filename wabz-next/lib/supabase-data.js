@@ -5,7 +5,8 @@
 
 export const DEFAULT_SETTINGS = {
   name: "Wabz Foods",
-  phone: "+256 700 123 456",
+  phone: "+256750260654",
+  whatsapp: "256750260654",
   address: "Plot 15, Kampala Road, Kampala, Uganda",
   delivery_fee: "5000",
   delivery_radius: "10",
@@ -18,6 +19,12 @@ export const DEFAULT_SETTINGS = {
   stat_avg_delivery_time: "30m",
   stat_expert_chefs: "15+",
 };
+
+/** Digits-only WhatsApp number for wa.me links. */
+export function whatsappDigits(value) {
+  const digits = String(value || DEFAULT_SETTINGS.whatsapp).replace(/\D/g, "");
+  return digits || DEFAULT_SETTINGS.whatsapp;
+}
 
 export const MOCK_USERS = [
   {
@@ -80,8 +87,11 @@ export const MOCK_REVIEWS = [
 
 /* ── Product mapping helpers ── */
 function mapCategory(code) {
-  if (code === "local") return "local";
-  if (code === "drinks") return "drinks";
+  const raw = String(code || "")
+    .trim()
+    .toLowerCase();
+  if (raw === "local" || raw.startsWith("local")) return "local";
+  if (raw === "drinks" || raw.startsWith("drink")) return "drinks";
   return "fast";
 }
 
@@ -138,7 +148,9 @@ export function mapFoodProduct(item) {
     available: item.is_available !== false,
     prep: item.prep_time || defaultPrep(catCode),
     kcal: item.calories || defaultKcal(catCode),
-    dietary: Array.isArray(item.dietary) ? item.dietary : [],
+    dietary: Array.isArray(item.dietary)
+      ? item.dietary.map((d) => String(d).trim().toLowerCase()).filter(Boolean)
+      : [],
     spice_level: item.spice_level || "",
   };
 }
@@ -162,6 +174,37 @@ export function mapProduct(item) {
   };
 }
 
+/** Canonical order statuses used by admin + public track UI. */
+export const ORDER_STATUSES = [
+  "pending",
+  "preparing",
+  "ready",
+  "out_for_delivery",
+  "delivered",
+  "cancelled",
+];
+
+/**
+ * Normalize legacy / display status strings so admin updates and the track
+ * timeline always share the same keys (e.g. "Out for Delivery" → out_for_delivery,
+ * "completed" → delivered).
+ */
+export function normalizeOrderStatus(status) {
+  if (!status) return "pending";
+  const raw = String(status).trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (raw === "completed" || raw === "complete" || raw === "done") return "delivered";
+  if (raw === "confirmed" || raw === "accepted" || raw === "placed" || raw === "new") {
+    return "pending";
+  }
+  if (raw === "cooking" || raw === "in_progress" || raw === "in_kitchen") return "preparing";
+  if (raw === "on_the_way" || raw === "on_the_road" || raw === "dispatched" || raw === "shipping") {
+    return "out_for_delivery";
+  }
+  if (raw === "picked_up" || raw === "pickup_ready") return "ready";
+  if (ORDER_STATUSES.includes(raw)) return raw;
+  return raw || "pending";
+}
+
 /**
  * Map a Supabase orders row (with order_items joined) to the UI order model.
  *
@@ -173,8 +216,8 @@ export function mapOrder(o, itemNames) {
   return {
     id: o.order_id,
     order_type: o.order_type,
-    status: o.status || "pending",
-    payment_status: o.payment_status || "unpaid",
+    status: normalizeOrderStatus(o.status),
+    payment_status: (o.payment_status || "unpaid").toLowerCase(),
     payment_method: o.payment_method || "",
     payment_reference: o.payment_reference || "",
     promo_code: o.promo_code || "",
@@ -183,6 +226,7 @@ export function mapOrder(o, itemNames) {
     points_used: o.points_used || 0,
     created_date: o.created_at,
     created_at: o.created_at,
+    status_updated_at: o.status_updated_at || o.created_at || null,
     total: o.total_amount,
     total_amount: o.total_amount,
     customer_name: o.customer_name || "Guest",

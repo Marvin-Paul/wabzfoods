@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
+import { DEFAULT_SETTINGS } from "@/lib/supabase-data";
+import FeedbackForm from "@/components/FeedbackForm";
 
 /* ── Tiny helper to interpolate a hex colour with white for opacity variants ── */
 function hexWithOpacity(hex, opacity) {
@@ -16,15 +18,26 @@ function hexWithOpacity(hex, opacity) {
 export default function Footer() {
   const [accent, setAccent] = useState("#e34234");
   const [accentSecondary, setAccentSecondary] = useState("#fbbf24");
+  const [contact, setContact] = useState({
+    phone: DEFAULT_SETTINGS.phone,
+    address: DEFAULT_SETTINGS.address,
+    opening_time: DEFAULT_SETTINGS.opening_time,
+    closing_time: DEFAULT_SETTINGS.closing_time,
+  });
 
   useEffect(() => {
-    // Try fetching site settings from Supabase (table may not exist yet)
     const fetchSettings = async () => {
       try {
-        const { data } = await supabase.from("site_settings").select("*").single();
+        const { data } = await supabase.from("site_settings").select("*").eq("id", 1).maybeSingle();
         if (data) {
           if (data.footer_accent) setAccent(data.footer_accent);
           if (data.footer_accent_secondary) setAccentSecondary(data.footer_accent_secondary);
+          setContact({
+            phone: data.phone || DEFAULT_SETTINGS.phone,
+            address: data.address || DEFAULT_SETTINGS.address,
+            opening_time: data.opening_time || DEFAULT_SETTINGS.opening_time,
+            closing_time: data.closing_time || DEFAULT_SETTINGS.closing_time,
+          });
         }
       } catch {
         // Table not created yet — use defaults
@@ -39,7 +52,7 @@ export default function Footer() {
   return (
     <footer className="border-t border-carbon/10 bg-carbon text-parchment/70">
       <div className="max-w-7xl mx-auto px-5 md:px-8 py-12">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10">
           <div>
             <Link href="/" className="inline-block group">
               <svg
@@ -89,6 +102,24 @@ export default function Footer() {
               — <span className="font-medium text-emerald-400/70">order online</span>, pay securely,
               and <span className="font-medium text-sky-400/70">track your meal</span> in real time.
             </p>
+            <div className="mt-4 space-y-1 text-xs text-parchment/50">
+              {contact.phone && (
+                <p>
+                  <a
+                    href={`tel:${contact.phone}`}
+                    className="hover:text-parchment/80 transition-colors"
+                  >
+                    {contact.phone}
+                  </a>
+                </p>
+              )}
+              {contact.address && <p>{contact.address}</p>}
+              {(contact.opening_time || contact.closing_time) && (
+                <p>
+                  Hours {contact.opening_time}–{contact.closing_time}
+                </p>
+              )}
+            </div>
           </div>
 
           <div>
@@ -215,6 +246,26 @@ export default function Footer() {
                 </Link>
               </li>
             </ul>
+          </div>
+
+          <div>
+            <h4
+              className="text-xs uppercase tracking-[0.2em] mb-4"
+              style={{ color: hexWithOpacity(accent, 0.6) }}
+            >
+              <span
+                className="inline-block pb-1"
+                style={{ borderBottom: `1px solid ${hexWithOpacity(accent, 0.2)}` }}
+              >
+                Feedback
+              </span>
+            </h4>
+            <FeedbackForm
+              compact
+              className="[&_input]:bg-carbon/40 [&_textarea]:bg-carbon/40 [&_input]:border-parchment/15 [&_textarea]:border-parchment/15 [&_input]:text-parchment [&_textarea]:text-parchment [&_input]:placeholder:text-parchment/35 [&_textarea]:placeholder:text-parchment/35"
+              title="Send feedback"
+              subtitle="Rate your experience — we read every note."
+            />
           </div>
         </div>
 

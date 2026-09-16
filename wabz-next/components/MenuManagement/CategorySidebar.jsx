@@ -5,7 +5,9 @@ import { LayoutGrid, Wheat, Pizza, Coffee, Plus, Pencil, Trash2, Check, X } from
 import { useToast } from "@/components/ui/use-toast";
 
 const CATEGORY_ICONS = {
+  local: Wheat,
   "local-foods": Wheat,
+  fast: Pizza,
   "fast-foods": Pizza,
   drinks: Coffee,
 };

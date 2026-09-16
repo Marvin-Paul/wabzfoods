@@ -3,18 +3,17 @@
 import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { Plus } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
-import { supabase } from "@/lib/supabaseClient";
-import { adminWrite } from "@/lib/adminApi";
+import { adminRead, adminWrite } from "@/lib/adminApi";
 import StatsCards from "./StatsCards";
 import CategorySidebar from "./CategorySidebar";
 import FoodTable from "./FoodTable";
 import AddFoodDialog from "./AddFoodDialog";
 import DeleteDialog from "./DeleteDialog";
 
-// ── Fallback sample data (used when Supabase tables are empty) ──
+// ── Fallback sample data (used only when Supabase categories cannot load) ──
 const FALLBACK_CATEGORIES = [
-  { id: "cat-local", name: "Local Foods", slug: "local-foods", itemCount: 5 },
-  { id: "cat-fast", name: "Fast Foods", slug: "fast-foods", itemCount: 5 },
+  { id: "cat-local", name: "Local Foods", slug: "local", itemCount: 5 },
+  { id: "cat-fast", name: "Fast Foods", slug: "fast", itemCount: 5 },
   { id: "cat-drinks", name: "Drinks", slug: "drinks", itemCount: 5 },
 ];
 
@@ -188,9 +187,21 @@ const FALLBACK_FOOD_ITEMS = [
 
 /* ── Helpers to convert between UI model and Supabase columns ── */
 
+/** Map UI slugs to the canonical category codes customer pages expect. */
+function normalizeCategoryCode(slugOrName) {
+  const raw = String(slugOrName || "")
+    .trim()
+    .toLowerCase();
+  if (!raw) return "fast";
+  if (raw === "local" || raw.startsWith("local")) return "local";
+  if (raw === "drinks" || raw.startsWith("drink")) return "drinks";
+  if (raw === "fast" || raw.includes("fast") || raw.includes("junk")) return "fast";
+  return raw;
+}
+
 function catToSupabase(cat) {
   return {
-    category_code: cat.slug || cat.name.toLowerCase().replace(/\s+/g, "-"),
+    category_code: normalizeCategoryCode(cat.slug || cat.name),
     name: cat.name,
     icon: "utensils",
     sort_order: 0,
@@ -213,6 +224,10 @@ function foodToSupabase(item) {
     is_featured: !!item.featured,
     prep_time: item.prep_time || "15-20 mins",
     calories: item.calories || "~450 kcal",
+    dietary: Array.isArray(item.dietary)
+      ? item.dietary.map((d) => String(d).trim().toLowerCase()).filter(Boolean)
+      : [],
+    spice_level: item.spice_level || "",
   };
 }
 
@@ -229,6 +244,8 @@ function foodFromSupabase(row, catMap) {
     categoryId: catId,
     available: row.is_available !== false,
     featured: !!row.is_featured,
+    dietary: Array.isArray(row.dietary) ? row.dietary : [],
+    spice_level: row.spice_level || "",
     createdAt: row.created_at || new Date().toISOString().split("T")[0],
   };
 }
@@ -252,14 +269,13 @@ export default function MenuManagement() {
 
     async function load() {
       try {
-        // Try fetching categories from Supabase
-        let { data: supCats, error: catErr } = await supabase
-          .from("categories")
-          .select("*")
-          .order("sort_order", { ascending: true })
-          .order("category_id", { ascending: true });
+        // Same-origin admin read (avoids browser→Supabase CORS-null failures).
+        const supCats = await adminRead("categories", {
+          select: "*",
+          order: { column: "sort_order", ascending: true },
+        });
 
-        if (catErr || !supCats || supCats.length === 0) {
+        if (!supCats || supCats.length === 0) {
           // Fallback: localStorage → sample data
           const stored = localStorage.getItem("mm-categories");
           const cats = stored ? JSON.parse(stored) : FALLBACK_CATEGORIES;
@@ -281,21 +297,19 @@ export default function MenuManagement() {
           catMap[c.category_id] = c;
         });
 
-        // Try fetching food items from Supabase
-        let { data: supItems, error: itemErr } = await supabase
-          .from("food_items")
-          .select("*")
-          .order("item_id", { ascending: true });
+        // Empty menu is valid online state — do NOT flip into localStorage
+        // offline mode or customer never sees admin edits.
+        const supItems = await adminRead("food_items", {
+          select: "*",
+          order: { column: "item_id", ascending: true },
+        });
 
-        const items =
-          supItems && supItems.length > 0
-            ? supItems.map((r) => foodFromSupabase(r, catMap))
-            : FALLBACK_FOOD_ITEMS;
+        const items = (supItems || []).map((r) => foodFromSupabase(r, catMap));
 
         if (!cancelled) {
           setCategories(supCats.map(catFromSupabase));
           setFoodItems(items);
-          setUsingFallback(!supItems || supItems.length === 0);
+          setUsingFallback(false);
           setLoading(false);
         }
       } catch (err) {
@@ -354,7 +368,12 @@ export default function MenuManagement() {
         }
         return;
       }
-      const newCat = { ...cat, id: "cat-" + Date.now(), itemCount: 0 };
+      const newCat = {
+        ...cat,
+        id: "cat-" + Date.now(),
+        slug: normalizeCategoryCode(cat.slug || cat.name),
+        itemCount: 0,
+      };
       setCategories((prev) => [...prev, newCat]);
       toast({
         title: "Category added",
@@ -366,12 +385,13 @@ export default function MenuManagement() {
 
   const handleEditCategory = useCallback(
     async (id, updates) => {
+      const slug = normalizeCategoryCode(updates.slug || updates.name);
       if (!usingFallback) {
         try {
           await adminWrite(
             "categories",
             "update",
-            { name: updates.name, category_code: updates.slug },
+            { name: updates.name, category_code: slug },
             { category_id: Number(id) }
           );
         } catch (err) {
@@ -380,7 +400,7 @@ export default function MenuManagement() {
         }
       }
       setCategories((prev) =>
-        prev.map((c) => (c.id === id ? { ...c, name: updates.name, slug: updates.slug } : c))
+        prev.map((c) => (c.id === id ? { ...c, name: updates.name, slug } : c))
       );
       toast({ title: "Category updated", description: `"${updates.name}" has been updated.` });
     },
@@ -415,7 +435,7 @@ export default function MenuManagement() {
             });
           } catch (err) {
             toast({ title: "Error", description: err.message });
-            return;
+            throw err;
           }
         }
         setFoodItems((prev) =>
@@ -439,7 +459,7 @@ export default function MenuManagement() {
             setFoodItems((prev) => [...prev, newItem]);
           } catch (err) {
             toast({ title: "Error", description: err.message });
-            return;
+            throw err;
           }
         } else {
           const newItem = {
@@ -485,7 +505,11 @@ export default function MenuManagement() {
             }
           );
         } catch (err) {
-          console.error("Failed to toggle availability:", err.message);
+          toast({
+            title: "Couldn't update availability",
+            description: err?.message || "Sign in as admin and try again.",
+          });
+          return;
         }
       }
       setFoodItems((prev) =>

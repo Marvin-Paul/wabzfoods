@@ -5,8 +5,9 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "@/lib/firebaseClient";
-import { mapOrder } from "@/lib/supabase-data";
+import { mapOrder, normalizeOrderStatus } from "@/lib/supabase-data";
 import { useCart } from "@/components/CartContext";
+import DownloadOrderPdfButton from "@/components/DownloadOrderPdfButton";
 import {
   Package,
   ArrowRight,
@@ -69,8 +70,9 @@ const STATUS_STEPS = [
 ];
 
 function StatusTracker({ status }) {
-  const orderIdx = STATUS_STEPS.findIndex((s) => s.key === status);
-  const cancelled = status === "cancelled";
+  const normalized = normalizeOrderStatus(status);
+  const orderIdx = STATUS_STEPS.findIndex((s) => s.key === normalized);
+  const cancelled = normalized === "cancelled";
 
   if (cancelled) {
     return <p className="text-sm text-red-600 font-medium">Order cancelled.</p>;
@@ -80,7 +82,7 @@ function StatusTracker({ status }) {
     <div className="flex items-center gap-2 mt-3">
       {STATUS_STEPS.map((s, i) => {
         const Icon = s.icon;
-        const done = i <= orderIdx;
+        const done = orderIdx >= 0 && i <= orderIdx;
         const active = i === orderIdx;
         return (
           <React.Fragment key={s.key}>
@@ -105,7 +107,7 @@ function StatusTracker({ status }) {
             {i < STATUS_STEPS.length - 1 && (
               <div
                 className={`flex-1 h-0.5 self-center transition-all duration-300 ${
-                  done ? "bg-persimmon" : "bg-stone-200"
+                  orderIdx >= 0 && i < orderIdx ? "bg-persimmon" : "bg-stone-200"
                 }`}
               />
             )}
@@ -233,10 +235,21 @@ export default function MyOrders() {
           setLoading(false);
         }
       });
-    const interval = setInterval(() => load(), 5000);
+    const interval = setInterval(() => load(), 4000);
+    const channel = supabase
+      .channel(`my-orders-${mode}-${accountKey || phoneKey || "guest"}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "orders" },
+        () => {
+          if (!cancelled) load();
+        }
+      )
+      .subscribe();
     return () => {
       cancelled = true;
       clearInterval(interval);
+      supabase.removeChannel(channel);
     };
   }, [mode, accountKey, phone, phoneKey]);
 
@@ -477,7 +490,7 @@ export default function MyOrders() {
                   </div>
 
                   {/* Actions */}
-                  <div className="mt-4 pt-4 border-t border-stone-100 flex items-center justify-between gap-3">
+                  <div className="mt-4 pt-4 border-t border-stone-100 flex flex-wrap items-center justify-between gap-3">
                     <span className="text-xs text-stone-400">
                       {o.payment_status === "paid"
                         ? "Paid"
@@ -491,13 +504,16 @@ export default function MyOrders() {
                       {o.discount_amount > 0 &&
                         ` · ${o.promo_code ? o.promo_code + " " : ""}discount`}
                     </span>
-                    <button
-                      onClick={() => reorder(o)}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-persimmon hover:text-stone-900 border border-persimmon/30 hover:border-stone-900 px-4 py-2 rounded-xl transition-all duration-200"
-                    >
-                      <RotateCcw size={13} />
-                      Order Again
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <DownloadOrderPdfButton order={o} variant="ghost" label="Download PDF" />
+                      <button
+                        onClick={() => reorder(o)}
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-persimmon hover:text-stone-900 border border-persimmon/30 hover:border-stone-900 px-4 py-2 rounded-xl transition-all duration-200"
+                      >
+                        <RotateCcw size={13} />
+                        Order Again
+                      </button>
+                    </div>
                   </div>
                 </div>
               </AnimatedSection>

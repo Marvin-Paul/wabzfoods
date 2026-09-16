@@ -275,32 +275,27 @@ const STATS = [
   { key: "stat_expert_chefs", value: "15+", label: "Expert Chefs", icon: Users },
 ];
 
-const TESTIMONIALS = [
-  {
-    name: "Sarah N.",
-    role: "Regular Customer",
-    initials: "SN",
-    quote:
-      "The Ugandan Rolex from Wabz Foods is absolutely incredible! Tastes just like home. Delivery is always on time and the food arrives hot.",
-    rating: 5,
-  },
-  {
-    name: "James M.",
-    role: "Verified Buyer",
-    initials: "JM",
-    quote:
-      "I order from Wabz at least twice a week. The menu variety is fantastic — from local dishes to fast food, they have it all. Highly recommended!",
-    rating: 5,
-  },
-  {
-    name: "Grace A.",
-    role: "Food Enthusiast",
-    initials: "GA",
-    quote:
-      "Great online ordering experience. The tracking feature lets me know exactly when my food will arrive. The chicken and chips are a must-try!",
-    rating: 5,
-  },
-];
+function initialsFromName(name) {
+  const parts = String(name || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] || ""}${parts[parts.length - 1][0] || ""}`.toUpperCase();
+}
+
+function mapPublishedFeedback(row) {
+  const name = row?.name?.trim() || "Happy customer";
+  return {
+    id: row.id,
+    name,
+    role: "Verified customer",
+    initials: initialsFromName(name),
+    quote: row.message,
+    rating: Math.min(5, Math.max(1, Number(row.rating) || 5)),
+  };
+}
 
 const FEATURED_CATEGORIES = [
   {
@@ -456,6 +451,8 @@ export default function Home() {
   const [spiceFilter, setSpiceFilter] = useState("");
   const [query, setQuery] = useState("");
   const [settings, setSettings] = useState(null);
+  const [testimonials, setTestimonials] = useState([]);
+  const [testimonialsReady, setTestimonialsReady] = useState(false);
   const [greetingUser, setGreetingUser] = useState(null);
   const { addItem, setOpen } = useCart();
 
@@ -467,7 +464,7 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    Promise.all([
+      Promise.all([
       supabase
         .from("food_items")
         .select("*, categories!inner(category_code)")
@@ -475,15 +472,42 @@ export default function Home() {
         .order("item_id", { ascending: true })
         .then(({ data, error }) => {
           if (error) throw error;
-          const mapped = (data || []).map(mapFoodProduct);
-          return mapped.length > 0 ? mapped : MOCK_FOOD_PRODUCTS;
+          // Empty available list is a real menu state (all hidden / none seeded).
+          // Do not replace with mocks — that hides admin visibility changes.
+          return (data || []).map(mapFoodProduct);
         })
-        .catch(() => MOCK_FOOD_PRODUCTS),
-      Promise.resolve(DEFAULT_SETTINGS),
+        .catch((err) => {
+          console.error("Failed to load menu:", err);
+          return MOCK_FOOD_PRODUCTS;
+        }),
+      supabase
+        .from("site_settings")
+        .select("*")
+        .eq("id", 1)
+        .maybeSingle()
+        .then(({ data }) => (data ? { ...DEFAULT_SETTINGS, ...data } : DEFAULT_SETTINGS))
+        .catch(() => DEFAULT_SETTINGS),
+      supabase
+        .from("feedback")
+        .select("id, name, rating, message, created_at")
+        .eq("is_published", true)
+        .order("created_at", { ascending: false })
+        .limit(12)
+        .then(({ data, error }) => {
+          if (error) throw error;
+          return (data || []).map(mapPublishedFeedback);
+        })
+        .catch((err) => {
+          // Column/table/RLS missing until migration is applied — empty is honest.
+          console.warn("Published feedback unavailable:", err?.message || err);
+          return [];
+        }),
     ])
-      .then(([products, settings]) => {
+      .then(([products, settings, published]) => {
         setProducts(products);
         setSettings(settings);
+        setTestimonials(published);
+        setTestimonialsReady(true);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -492,7 +516,10 @@ export default function Home() {
     let list = products;
     if (filter !== "all") list = list.filter((p) => p.category === filter);
     if (query) list = list.filter((p) => p.name.toLowerCase().includes(query.toLowerCase()));
-    if (dietFilter) list = list.filter((p) => (p.dietary || []).includes(dietFilter));
+    if (dietFilter)
+      list = list.filter((p) =>
+        (p.dietary || []).some((d) => String(d).toLowerCase() === dietFilter)
+      );
     if (spiceFilter) list = list.filter((p) => (p.spice_level || "") === spiceFilter);
     const map = new Map();
     for (const p of list) {
@@ -1243,7 +1270,7 @@ export default function Home() {
       </section>
 
       {/* ════════════════════════════════════════════════
-          TESTIMONIALS
+          TESTIMONIALS — published customer feedback only
       ════════════════════════════════════════════════ */}
       <section className="bg-stone-100/60 py-24 md:py-32">
         <div className="max-w-7xl mx-auto px-5 md:px-8">
@@ -1263,38 +1290,47 @@ export default function Home() {
               </h2>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
-              {TESTIMONIALS.map((t, i) => (
-                <div
-                  key={t.name}
-                  className="bg-white rounded-2xl border border-stone-200 p-6 md:p-8 hover:shadow-xl hover:shadow-stone-900/5 hover:border-stone-300 transition-all duration-500"
-                  style={itemStyle(i, 0.5)}
-                >
-                  <div className="flex items-center gap-1 mb-5">
-                    {[...Array(t.rating)].map((_, s) => (
-                      <Star key={s} size={14} className="fill-amber-400 text-amber-400" />
-                    ))}
-                  </div>
-
-                  <p className="text-sm text-stone-600 leading-relaxed mb-6 italic">
-                    &ldquo;{t.quote}&rdquo;
-                  </p>
-
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-stone-100 flex items-center justify-center text-xs font-semibold text-stone-500">
-                      {t.initials}
+            {testimonialsReady && testimonials.length === 0 ? (
+              <div className="max-w-md mx-auto text-center py-8">
+                <p className="text-sm text-stone-600 leading-relaxed">
+                  Customer reviews will appear here once they are published from the admin
+                  Feedback tab.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
+                {testimonials.map((t, i) => (
+                  <div
+                    key={t.id}
+                    className="bg-white rounded-2xl border border-stone-200 p-6 md:p-8 hover:shadow-xl hover:shadow-stone-900/5 hover:border-stone-300 transition-all duration-500"
+                    style={itemStyle(i, 0.5)}
+                  >
+                    <div className="flex items-center gap-1 mb-5">
+                      {[...Array(t.rating)].map((_, s) => (
+                        <Star key={s} size={14} className="fill-amber-400 text-amber-400" />
+                      ))}
                     </div>
-                    <div>
-                      <p className="text-sm font-semibold text-stone-900 flex items-center gap-1.5">
-                        {t.name}
-                        <BadgeCheck size={12} className="text-emerald-500" />
-                      </p>
-                      <p className="text-xs text-stone-400">{t.role}</p>
+
+                    <p className="text-sm text-stone-600 leading-relaxed mb-6 italic">
+                      &ldquo;{t.quote}&rdquo;
+                    </p>
+
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-full bg-stone-100 flex items-center justify-center text-xs font-semibold text-stone-500">
+                        {t.initials}
+                      </div>
+                      <div>
+                        <p className="text-sm font-semibold text-stone-900 flex items-center gap-1.5">
+                          {t.name}
+                          <BadgeCheck size={12} className="text-emerald-500" />
+                        </p>
+                        <p className="text-xs text-stone-400">{t.role}</p>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </AnimatedSection>
         </div>
       </section>

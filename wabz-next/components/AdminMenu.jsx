@@ -1,8 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabaseClient";
-import { adminWrite } from "@/lib/adminApi";
+import { adminRead, adminWrite } from "@/lib/adminApi";
 import { mapFoodProduct } from "@/lib/supabase-data";
 import { Image } from "@/components/ui/image";
 import { useToast } from "@/components/ui/use-toast";
@@ -161,18 +160,6 @@ const FALLBACK_PRODUCTS = [
   },
 ];
 
-function fallbackFoodPayload(product, categoryId) {
-  return {
-    name: product.name,
-    description: product.description,
-    price: product.price,
-    image_url: product.image_url || "",
-    category_id: categoryId,
-    is_available: product.available !== false,
-    is_featured: !!product.featured,
-  };
-}
-
 import {
   Plus,
   Pencil,
@@ -202,48 +189,17 @@ export default function AdminMenu() {
 
   const load = async () => {
     try {
-      const { data, error } = await supabase
-        .from("food_items")
-        .select("*, categories!inner(category_code)")
-        .order("item_id", { ascending: true });
-
-      if (error) throw error;
-      if (data && data.length > 0) {
+      const data = await adminRead("food_items", {
+        select: "*, categories!inner(category_code)",
+        order: { column: "item_id", ascending: true },
+      });
+      if (data) {
         setProducts(data.map((item) => ({ ...mapFoodProduct(item), _fallback: false })));
-        return;
+      } else {
+        setProducts([]);
       }
-
-      // Promote the admin's initial menu into the same table used by customers.
-      const { data: categories, error: categoryError } = await supabase
-        .from("categories")
-        .select("category_id, category_code");
-      if (categoryError) throw categoryError;
-
-      const categoryIds = Object.fromEntries(
-        (categories || []).map((category) => [category.category_code, category.category_id])
-      );
-      if (!categoryIds.local || !categoryIds.fast || !categoryIds.drinks) {
-        throw new Error("Menu categories are not seeded yet.");
-      }
-
-      await Promise.all(
-        FALLBACK_PRODUCTS.map((product) =>
-          adminWrite(
-            "food_items",
-            "insert",
-            fallbackFoodPayload(product, categoryIds[product.category])
-          )
-        )
-      );
-
-      const { data: seeded, error: seededError } = await supabase
-        .from("food_items")
-        .select("*, categories!inner(category_code)")
-        .order("item_id", { ascending: true });
-      if (seededError) throw seededError;
-      setProducts((seeded || []).map((item) => ({ ...mapFoodProduct(item), _fallback: false })));
     } catch (err) {
-      console.error("Failed to load or seed products:", err);
+      console.error("Failed to load products:", err);
       // Demo rows are explicitly marked so they can never be mistaken for database rows.
       setProducts((prev) =>
         prev.length > 0
@@ -272,34 +228,56 @@ export default function AdminMenu() {
   }, [searchQuery, categoryFilter]);
 
   const toggleAvailable = async (p) => {
-    if (!p._fallback) {
-      try {
-        await adminWrite("food_items", "update", { is_available: !p.available }, { item_id: p.id });
-      } catch (err) {
-        console.error("Failed to toggle availability:", err.message);
-      }
+    if (p._fallback) {
+      setProducts((prev) =>
+        prev.map((x) => (x.id === p.id ? { ...x, available: !x.available } : x))
+      );
+      toast({
+        title: p.available ? "Item hidden" : "Item visible",
+        description: `"${p.name}" is now ${p.available ? "hidden from" : "visible on"} the menu (demo only).`,
+      });
+      return;
     }
-    setProducts((prev) => prev.map((x) => (x.id === p.id ? { ...x, available: !x.available } : x)));
-    toast({
-      title: p.available ? "Item hidden" : "Item visible",
-      description: `"${p.name}" is now ${p.available ? "hidden from" : "visible on"} the menu.`,
-    });
+    try {
+      await adminWrite("food_items", "update", { is_available: !p.available }, { item_id: p.id });
+      setProducts((prev) =>
+        prev.map((x) => (x.id === p.id ? { ...x, available: !x.available } : x))
+      );
+      toast({
+        title: p.available ? "Item hidden" : "Item visible",
+        description: `"${p.name}" is now ${p.available ? "hidden from" : "visible on"} the menu.`,
+      });
+    } catch (err) {
+      toast({
+        title: "Couldn't update availability",
+        description: err?.message || "Sign in as admin and try again.",
+      });
+    }
   };
 
   const remove = async (p) => {
     if (!confirm(`Delete "${p.name}"? This cannot be undone.`)) return;
-    if (!p._fallback) {
-      try {
-        await adminWrite("food_items", "delete", null, { item_id: p.id });
-      } catch (err) {
-        console.error("Failed to delete item:", err.message);
-      }
+    if (p._fallback) {
+      setProducts((prev) => prev.filter((x) => x.id !== p.id));
+      toast({
+        title: "Item deleted",
+        description: `"${p.name}" has been removed from the menu (demo only).`,
+      });
+      return;
     }
-    setProducts((prev) => prev.filter((x) => x.id !== p.id));
-    toast({
-      title: "Item deleted",
-      description: `"${p.name}" has been removed from the menu.`,
-    });
+    try {
+      await adminWrite("food_items", "delete", null, { item_id: p.id });
+      setProducts((prev) => prev.filter((x) => x.id !== p.id));
+      toast({
+        title: "Item deleted",
+        description: `"${p.name}" has been removed from the menu.`,
+      });
+    } catch (err) {
+      toast({
+        title: "Couldn't delete item",
+        description: err?.message || "Sign in as admin and try again.",
+      });
+    }
   };
 
   const onSaved = () => {

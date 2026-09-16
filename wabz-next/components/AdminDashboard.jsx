@@ -16,6 +16,9 @@ import {
   CircleDollarSign,
   Download,
 } from "lucide-react";
+import DownloadOrderPdfButton from "@/components/DownloadOrderPdfButton";
+import { downloadOrdersReportPdf } from "@/lib/ordersReportPdf";
+
 
 /* ── Helpers ── */
 
@@ -24,113 +27,61 @@ function cn(...classes) {
 }
 
 function formatCurrency(n) {
-  return `UGX ${Number(n).toLocaleString()}`;
+  return `UGX ${Number(n || 0).toLocaleString()}`;
 }
 
-/* ── Sample-data generators (used when Supabase has no real data yet) ── */
-
-const FAKE_PRODUCT_NAMES = [
-  "Matooke & Beef",
-  "Chicken Luwombo",
-  "Rolex",
-  "Nyama Choma",
-  "Chips & Chicken",
-  "Chicken Burger",
-  "Pizza",
-  "Fish & Chips",
-  "Passion Juice",
-  "Coffee",
-  "CocaCola",
-  "Chapati",
-];
-
-const FAKE_STATUSES = [
-  "delivered",
-  "delivered",
-  "delivered",
-  "delivered",
-  "pending",
-  "preparing",
-  "delivered",
-  "delivered",
-  "ready",
-  "delivered",
-];
-
-function generateSampleOrders(count = 48) {
-  const orders = [];
-  for (let i = 0; i < count; i++) {
-    const dayOffset = Math.floor(Math.random() * 14);
-    const date = new Date();
-    date.setDate(date.getDate() - dayOffset);
-    date.setHours(8 + Math.floor(Math.random() * 12), Math.floor(Math.random() * 60));
-    const itemsCount = 1 + Math.floor(Math.random() * 4);
-    const items = [];
-    let total = 0;
-    for (let j = 0; j < itemsCount; j++) {
-      const price = [2500, 4000, 5000, 8000, 10000, 12000, 15000, 18000, 25000][
-        Math.floor(Math.random() * 9)
-      ];
-      const qty = 1 + Math.floor(Math.random() * 3);
-      items.push({
-        qty,
-        name: FAKE_PRODUCT_NAMES[Math.floor(Math.random() * FAKE_PRODUCT_NAMES.length)],
-        price,
-      });
-      total += price * qty;
-    }
-    orders.push({
-      id: `sample-${i}`,
-      customer_name: [
-        "Sarah N.",
-        "James M.",
-        "Grace A.",
-        "Peter K.",
-        "Faith O.",
-        "John D.",
-        "Mary W.",
-        "David S.",
-      ][Math.floor(Math.random() * 8)],
-      created_date: date.toISOString(),
-      created_at: date.toISOString(),
-      status: FAKE_STATUSES[i % FAKE_STATUSES.length],
-      payment_status: Math.random() > 0.15 ? "paid" : "unpaid",
-      total,
-      total_amount: total,
-      items,
-      order_type: "delivery",
-      phone: "+256 700 000 000",
-    });
-  }
-  return orders;
+/** Prefer mapped UI fields, fall back to raw Supabase column names. */
+function orderId(o) {
+  return o?.id ?? o?.order_id ?? "";
 }
 
-function generateTrendData(days = 14) {
-  const data = [];
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
-    const dayName = d.toLocaleDateString("en-US", { weekday: "short" });
-    const dateStr = d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-    // Weekend dips, Friday/Saturday peaks
-    const day = d.getDay();
-    let base = day === 0 || day === 6 ? 180000 : 350000;
-    const variation = Math.random() * 150000 - 75000;
-    const revenue = Math.round((base + variation) / 100) * 100;
-    const orders = Math.round(revenue / (25000 + Math.random() * 15000));
-    data.push({ dayName, dateStr, revenue, orders, date: d });
-  }
-  return data;
+function orderTotal(o) {
+  const v = o?.total ?? o?.total_amount ?? o?.amount ?? 0;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
 }
 
-function generateTopItems(count = 8) {
-  const items = FAKE_PRODUCT_NAMES.slice(0, count).map((name) => ({
-    name,
-    orders: 10 + Math.floor(Math.random() * 40),
-    revenue: (10 + Math.floor(Math.random() * 40)) * (4000 + Math.floor(Math.random() * 12000)),
-  }));
-  items.sort((a, b) => b.orders - a.orders);
-  return items;
+function orderCreatedAt(o) {
+  const raw = o?.created_date || o?.created_at;
+  if (!raw) return null;
+  const d = new Date(raw);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function lineQty(it) {
+  const n = Number(it?.qty ?? it?.quantity ?? 1);
+  return Number.isFinite(n) && n > 0 ? n : 1;
+}
+
+function lineName(it) {
+  return String(it?.name || it?.item_id || "Item");
+}
+
+function linePrice(it) {
+  const n = Number(it?.price ?? 0);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function periodCutoff(period) {
+  if (period === "all") return null;
+  const days = period === "7d" ? 7 : period === "14d" ? 14 : 30;
+  // Start of local day so "7 days" means the last 7 calendar days including today.
+  const cutoff = new Date();
+  cutoff.setHours(0, 0, 0, 0);
+  cutoff.setDate(cutoff.getDate() - (days - 1));
+  return cutoff;
+}
+
+function periodLabel(period) {
+  if (period === "all") return "all time";
+  if (period === "7d") return "7 days";
+  if (period === "14d") return "14 days";
+  return "30 days";
+}
+
+function pctChange(current, previous) {
+  if (!(previous > 0)) return undefined;
+  return Math.round(((current - previous) / previous) * 100);
 }
 
 /* ── Stat Card ── */
@@ -146,7 +97,7 @@ function StatCard({ icon: Icon, value, label, trend, trendLabel, color = "text-i
             className="text-ink-mute group-hover:text-canvas transition-colors duration-300"
           />
         </div>
-        {trend !== undefined && (
+        {trend !== undefined && trend !== null && (
           <span
             className={cn(
               "inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded-[4px]",
@@ -199,8 +150,11 @@ function Empty({ message, icon: Icon }) {
  ═══════════════════════════════════════════════════════════════ */
 
 /* ── Revenue Bar Chart ── */
-function RevenueChart({ data, period }) {
-  if (!data || data.length === 0) return null;
+function RevenueChart({ data, period, emptyMessage }) {
+  const hasRevenue = data?.some((d) => d.revenue > 0 || d.orders > 0);
+  if (!data || data.length === 0 || !hasRevenue) {
+    return <Empty message={emptyMessage || "No revenue in this period"} icon={DollarSign} />;
+  }
 
   const maxRevenue = Math.max(...data.map((d) => d.revenue), 1);
   const barWidth = Math.max(24, Math.min(48, 600 / data.length - 8));
@@ -251,7 +205,7 @@ function RevenueChart({ data, period }) {
                   x={x}
                   y={y}
                   width={barWidth * 0.55}
-                  height={barH}
+                  height={Math.max(barH, 0)}
                   rx={3}
                   fill="#24b47e"
                   className="hover:opacity-80 transition-opacity cursor-pointer"
@@ -293,13 +247,17 @@ function StatusDistribution({ orders }) {
   const labels = ["Pending", "Preparing", "Ready", "Out for Delivery", "Delivered", "Cancelled"];
   const colors = ["#b2b2b2", "#24b47e", "#6b01c2", "#644fc1", "#3ecf8e", "#ff2201"];
 
+  if (!orders.length) {
+    return <Empty message="No orders in this period" icon={ShoppingBag} />;
+  }
+
   const counts = statuses.map((s) => orders.filter((o) => o.status === s).length);
   const total = counts.reduce((a, b) => a + b, 0) || 1;
   const maxCount = Math.max(...counts, 1);
 
   return (
     <div className="bg-canvas border border-hairline rounded-sm p-5">
-      <SectionHeader title="Order Status" description="Current distribution" />
+      <SectionHeader title="Order Status" description="Distribution for selected period" />
       <div className="space-y-2.5">
         {statuses.map((s, i) => {
           const count = counts[i];
@@ -335,7 +293,9 @@ function StatusDistribution({ orders }) {
 
 /* ── Top Items Chart ── */
 function TopItemsChart({ items }) {
-  if (!items || items.length === 0) return null;
+  if (!items || items.length === 0) {
+    return <Empty message="No item sales in this period" icon={Flame} />;
+  }
   const maxOrders = Math.max(...items.map((i) => i.orders), 1);
 
   return (
@@ -387,9 +347,13 @@ function CategoryDistribution({ products }) {
   const labelMap = { local: "Local Foods", fast: "Fast Foods", drinks: "Drinks" };
   const colorMap = { local: "#fb923c", fast: "#ef4444", drinks: "#38bdf8" };
 
+  if (!products.length) {
+    return <Empty message="No menu items yet" icon={UtensilsCrossed} />;
+  }
+
   return (
     <div className="bg-canvas border border-hairline rounded-sm p-5">
-      <SectionHeader title="Menu by Category" description={`${total} total items`} />
+      <SectionHeader title="Menu by Category" description={`${products.length} total items`} />
       <div className="space-y-3">
         {cats.map((cat) => {
           const pct = Math.round((cat.count / total) * 100);
@@ -435,13 +399,17 @@ export default function AdminDashboard({
   orders = [],
   onNavigate,
   loading = false,
+  loadError = "",
 }) {
-  const [period, setPeriod] = React.useState("7d"); // "7d" | "14d" | "30d"
+  // Default to all-time — live orders often sit outside a 7-day window.
+  const [period, setPeriod] = React.useState("all");
 
-  // Use real orders if available, otherwise generate sample data
   const effectiveOrders = useMemo(() => {
-    if (orders.length > 0) return orders;
-    return generateSampleOrders(48);
+    return [...orders].sort((a, b) => {
+      const da = orderCreatedAt(a)?.getTime() || 0;
+      const db = orderCreatedAt(b)?.getTime() || 0;
+      return db - da;
+    });
   }, [orders]);
 
   const effectiveProducts = useMemo(() => {
@@ -449,37 +417,40 @@ export default function AdminDashboard({
     return [];
   }, [products]);
 
+  const cutoff = useMemo(() => periodCutoff(period), [period]);
+
+  const periodOrders = useMemo(() => {
+    if (!cutoff) return effectiveOrders;
+    return effectiveOrders.filter((o) => {
+      const d = orderCreatedAt(o);
+      return d && d >= cutoff;
+    });
+  }, [effectiveOrders, cutoff]);
+
   // Computed metrics
   const metrics = useMemo(() => {
-    const days = period === "7d" ? 7 : period === "14d" ? 14 : 30;
-    const cutoff = new Date();
-    cutoff.setDate(cutoff.getDate() - days);
-
-    const periodOrders = effectiveOrders.filter((o) => new Date(o.created_date) >= cutoff);
-
-    const totalRevenue = periodOrders.reduce((s, o) => s + Number(o.total || 0), 0);
+    const totalRevenue = periodOrders.reduce((s, o) => s + orderTotal(o), 0);
     const totalOrders = periodOrders.length;
     const avgOrderValue = totalOrders > 0 ? Math.round(totalRevenue / totalOrders) : 0;
     const pendingCount = periodOrders.filter((o) => o.status === "pending").length;
     const deliveredCount = periodOrders.filter((o) => o.status === "delivered").length;
     const preparingCount = periodOrders.filter((o) => o.status === "preparing").length;
 
-    // Previous period comparison
-    const prevCutoff = new Date();
-    prevCutoff.setDate(prevCutoff.getDate() - days * 2);
-    const prevEnd = new Date();
-    prevEnd.setDate(prevEnd.getDate() - days);
-    const prevOrders = effectiveOrders.filter((o) => {
-      const d = new Date(o.created_date);
-      return d >= prevCutoff && d < prevEnd;
-    });
-    const prevRevenue = prevOrders.reduce((s, o) => s + Number(o.total || 0), 0);
-    const revenueTrend =
-      prevRevenue > 0 ? Math.round(((totalRevenue - prevRevenue) / prevRevenue) * 100) : 0;
-    const orderTrend =
-      prevOrders.length > 0
-        ? Math.round(((totalOrders - prevOrders.length) / prevOrders.length) * 100)
-        : 0;
+    let revenueTrend;
+    let orderTrend;
+    if (period !== "all" && cutoff) {
+      const days = period === "7d" ? 7 : period === "14d" ? 14 : 30;
+      const prevEnd = new Date(cutoff);
+      const prevCutoff = new Date(cutoff);
+      prevCutoff.setDate(prevCutoff.getDate() - days);
+      const prevOrders = effectiveOrders.filter((o) => {
+        const d = orderCreatedAt(o);
+        return d && d >= prevCutoff && d < prevEnd;
+      });
+      const prevRevenue = prevOrders.reduce((s, o) => s + orderTotal(o), 0);
+      revenueTrend = pctChange(totalRevenue, prevRevenue);
+      orderTrend = pctChange(totalOrders, prevOrders.length);
+    }
 
     return {
       totalRevenue,
@@ -491,15 +462,52 @@ export default function AdminDashboard({
       revenueTrend,
       orderTrend,
     };
-  }, [effectiveOrders, period]);
+  }, [periodOrders, effectiveOrders, period, cutoff]);
 
   // Trend data for revenue chart (real orders when available)
   const trendData = useMemo(() => {
+    if (period === "all") {
+      // Bucket by calendar day across the span of known orders (cap at 30 buckets).
+      if (periodOrders.length === 0) return [];
+      const newest = orderCreatedAt(periodOrders[0]) || new Date();
+      const oldest =
+        orderCreatedAt(periodOrders[periodOrders.length - 1]) ||
+        new Date(newest.getTime() - 6 * 86400000);
+      const spanDays = Math.min(
+        30,
+        Math.max(1, Math.ceil((newest - oldest) / 86400000) + 1)
+      );
+      const buckets = new Map();
+      for (let i = spanDays - 1; i >= 0; i--) {
+        const d = new Date(newest);
+        d.setHours(0, 0, 0, 0);
+        d.setDate(d.getDate() - i);
+        buckets.set(d.toDateString(), {
+          date: d,
+          dayName: d.toLocaleDateString("en-US", { weekday: "short" }),
+          dateStr: d.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+          revenue: 0,
+          orders: 0,
+        });
+      }
+      for (const o of periodOrders) {
+        const d = orderCreatedAt(o);
+        if (!d) continue;
+        const key = new Date(d);
+        key.setHours(0, 0, 0, 0);
+        const bucket = buckets.get(key.toDateString());
+        if (!bucket) continue;
+        bucket.revenue += orderTotal(o);
+        bucket.orders += 1;
+      }
+      return [...buckets.values()];
+    }
+
     const days = period === "7d" ? 7 : period === "14d" ? 14 : 30;
-    if (effectiveOrders.length === 0) return generateTrendData(days);
     const buckets = new Map();
     for (let i = days - 1; i >= 0; i--) {
       const d = new Date();
+      d.setHours(0, 0, 0, 0);
       d.setDate(d.getDate() - i);
       buckets.set(d.toDateString(), {
         date: d,
@@ -509,35 +517,41 @@ export default function AdminDashboard({
         orders: 0,
       });
     }
-    for (const o of effectiveOrders) {
-      const d = new Date(o.created_date);
-      const bucket = buckets.get(d.toDateString());
+    for (const o of periodOrders) {
+      const d = orderCreatedAt(o);
+      if (!d) continue;
+      const key = new Date(d);
+      key.setHours(0, 0, 0, 0);
+      const bucket = buckets.get(key.toDateString());
       if (!bucket) continue;
-      bucket.revenue += Number(o.total || 0);
+      bucket.revenue += orderTotal(o);
       bucket.orders += 1;
     }
     return [...buckets.values()];
-  }, [effectiveOrders, period]);
+  }, [periodOrders, period]);
 
-  // Top items from real order line items
+  // Top items from real order line items (within selected period)
   const topItems = useMemo(() => {
-    if (effectiveOrders.length === 0) return generateTopItems(8);
     const counts = new Map();
-    for (const o of effectiveOrders) {
-      for (const it of o.items || []) {
-        const cur = counts.get(it.name) || { orders: 0, revenue: 0 };
-        cur.orders += it.qty || 1;
-        cur.revenue += (it.qty || 1) * Number(it.price || 0);
-        counts.set(it.name, cur);
+    for (const o of periodOrders) {
+      for (const it of o.items || o.order_items || []) {
+        const name = lineName(it);
+        const cur = counts.get(name) || { orders: 0, revenue: 0 };
+        const qty = lineQty(it);
+        cur.orders += qty;
+        cur.revenue += qty * linePrice(it);
+        counts.set(name, cur);
       }
     }
     return [...counts.entries()]
       .map(([name, v]) => ({ name, ...v }))
       .sort((a, b) => b.orders - a.orders)
       .slice(0, 8);
-  }, [effectiveOrders]);
+  }, [periodOrders]);
 
-  // CSV export of the current order set
+  const recentOrders = useMemo(() => periodOrders.slice(0, 5), [periodOrders]);
+
+  // CSV / PDF export of the current period order set
   const exportCsv = () => {
     const headers = [
       "Order ID",
@@ -551,17 +565,19 @@ export default function AdminDashboard({
       "Total (UGX)",
       "Created",
     ];
-    const rows = effectiveOrders.map((o) => [
-      o.id,
+    const rows = periodOrders.map((o) => [
+      orderId(o),
       o.customer_name || "",
       o.phone || "",
       o.order_type || "",
-      (o.items || []).map((i) => `${i.qty}x ${i.name}`).join(" | "),
+      (o.items || o.order_items || [])
+        .map((i) => `${lineQty(i)}x ${lineName(i)}`)
+        .join(" | "),
       (o.payment_method || "").replace(/_/g, " "),
       o.payment_status || "",
       o.status || "",
-      Number(o.total || 0),
-      new Date(o.created_date).toISOString(),
+      orderTotal(o),
+      orderCreatedAt(o)?.toISOString() || "",
     ]);
     const csv = [headers, ...rows]
       .map((r) => r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(","))
@@ -577,6 +593,17 @@ export default function AdminDashboard({
     URL.revokeObjectURL(url);
   };
 
+  const exportPdf = async () => {
+    try {
+      await downloadOrdersReportPdf(periodOrders, {
+        periodLabel:
+          period === "all" ? "All time" : `Last ${periodLabel(period)}`,
+      });
+    } catch (err) {
+      console.error("Orders PDF export failed:", err);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-24">
@@ -584,6 +611,9 @@ export default function AdminDashboard({
       </div>
     );
   }
+
+  const olderOutsidePeriod =
+    period !== "all" && periodOrders.length === 0 && effectiveOrders.length > 0;
 
   return (
     <div className="space-y-6">
@@ -597,6 +627,16 @@ export default function AdminDashboard({
         </div>
         <div className="flex items-center gap-2">
           <button
+            type="button"
+            onClick={exportPdf}
+            className="inline-flex items-center gap-1.5 text-[11px] font-medium px-3 py-1.5 rounded-[3px] bg-ink text-canvas hover:bg-ink/90 transition-all duration-150"
+            title="Export visible orders as PDF"
+          >
+            <Download size={12} />
+            Export PDF
+          </button>
+          <button
+            type="button"
             onClick={exportCsv}
             className="inline-flex items-center gap-1.5 text-[11px] font-medium px-3 py-1.5 rounded-[3px] bg-canvas border border-hairline text-ink-mute hover:text-ink hover:border-hairline-strong transition-all duration-150"
             title="Export visible orders as CSV"
@@ -609,6 +649,7 @@ export default function AdminDashboard({
               { value: "7d", label: "7 Days" },
               { value: "14d", label: "14 Days" },
               { value: "30d", label: "30 Days" },
+              { value: "all", label: "All" },
             ].map((p) => (
               <button
                 key={p.value}
@@ -627,6 +668,27 @@ export default function AdminDashboard({
         </div>
       </div>
 
+      {loadError ? (
+        <div className="bg-accent-tomato/10 border border-accent-tomato/20 text-accent-tomato text-sm rounded-sm px-4 py-3">
+          Couldn&apos;t load orders for stats: {loadError}
+        </div>
+      ) : null}
+
+      {olderOutsidePeriod ? (
+        <div className="bg-canvas-soft border border-hairline text-ink-mute text-sm rounded-sm px-4 py-3">
+          No orders in the last {periodLabel(period)}. {effectiveOrders.length} older order
+          {effectiveOrders.length === 1 ? "" : "s"} exist — switch to{" "}
+          <button
+            type="button"
+            onClick={() => setPeriod("all")}
+            className="font-medium text-emerald-deep hover:underline"
+          >
+            All
+          </button>{" "}
+          to include them.
+        </div>
+      ) : null}
+
       {/* ── Stats Row ── */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
         <StatCard
@@ -634,7 +696,7 @@ export default function AdminDashboard({
           value={formatCurrency(metrics.totalRevenue)}
           label="Total Revenue"
           trend={metrics.revenueTrend}
-          trendLabel={`vs prev ${period}`}
+          trendLabel={metrics.revenueTrend !== undefined ? `vs prev ${period}` : undefined}
           color="text-emerald-deep"
         />
         <StatCard
@@ -642,7 +704,7 @@ export default function AdminDashboard({
           value={metrics.totalOrders}
           label="Total Orders"
           trend={metrics.orderTrend}
-          trendLabel={`vs prev ${period}`}
+          trendLabel={metrics.orderTrend !== undefined ? `vs prev ${period}` : undefined}
         />
         <StatCard
           icon={CircleDollarSign}
@@ -663,11 +725,16 @@ export default function AdminDashboard({
         <div className="lg:col-span-2">
           <RevenueChart
             data={trendData}
-            period={period === "7d" ? "7 days" : period === "14d" ? "14 days" : "30 days"}
+            period={periodLabel(period)}
+            emptyMessage={
+              olderOutsidePeriod
+                ? `No revenue in the last ${periodLabel(period)}`
+                : "No orders yet — revenue will appear here"
+            }
           />
         </div>
         <div>
-          <StatusDistribution orders={effectiveOrders} />
+          <StatusDistribution orders={periodOrders} />
         </div>
       </div>
 
@@ -682,7 +749,7 @@ export default function AdminDashboard({
         <div className="bg-canvas border border-hairline rounded-sm p-5">
           <SectionHeader
             title="Recent Orders"
-            description="Latest 5 orders"
+            description={`Latest in ${periodLabel(period)}`}
             action={
               <button
                 onClick={() => onNavigate && onNavigate("orders")}
@@ -692,46 +759,65 @@ export default function AdminDashboard({
               </button>
             }
           />
-          {effectiveOrders.length === 0 ? (
-            <Empty message="No orders yet" icon={ShoppingBag} />
+          {recentOrders.length === 0 ? (
+            <Empty
+              message={
+                olderOutsidePeriod
+                  ? `No orders in the last ${periodLabel(period)}`
+                  : "No orders yet"
+              }
+              icon={ShoppingBag}
+            />
           ) : (
             <div className="space-y-2">
-              {effectiveOrders.slice(0, 5).map((o) => (
-                <div
-                  key={o.id}
-                  className="flex items-center justify-between py-2.5 border-b border-hairline-cool last:border-b-0"
-                >
-                  <div className="min-w-0">
-                    <p className="text-xs font-medium text-ink truncate">
-                      {o.customer_name || "Guest"}
-                    </p>
-                    <p className="text-[10px] text-ink-faint mt-0.5">
-                      {o.items?.length || 0} items · {new Date(o.created_date).toLocaleDateString()}
-                    </p>
-                  </div>
-                  <div className="text-right shrink-0 ml-3">
-                    <p className="text-xs font-medium text-ink tabular-nums">
-                      {formatCurrency(o.total)}
-                    </p>
-                    <span
-                      className={cn(
-                        "inline-block text-[9px] font-medium uppercase tracking-wider px-1.5 py-0.5 rounded-[3px] mt-0.5",
-                        o.status === "delivered"
-                          ? "bg-emerald/10 text-emerald-deep"
-                          : o.status === "pending"
-                            ? "bg-stone-100 text-stone-500"
-                            : o.status === "preparing"
+              {recentOrders.map((o) => {
+                const created = orderCreatedAt(o);
+                return (
+                  <div
+                    key={orderId(o)}
+                    className="flex items-center justify-between gap-2 py-2.5 border-b border-hairline-cool last:border-b-0"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-ink truncate">
+                        {o.customer_name || "Guest"}
+                      </p>
+                      <p className="text-[10px] text-ink-faint mt-0.5">
+                        {(o.items || o.order_items || []).length || 0} items
+                        {created ? ` · ${created.toLocaleDateString()}` : ""}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="text-right">
+                        <p className="text-xs font-medium text-ink tabular-nums">
+                          {formatCurrency(orderTotal(o))}
+                        </p>
+                        <span
+                          className={cn(
+                            "inline-block text-[9px] font-medium uppercase tracking-wider px-1.5 py-0.5 rounded-[3px] mt-0.5",
+                            o.status === "delivered"
                               ? "bg-emerald/10 text-emerald-deep"
-                              : o.status === "cancelled"
-                                ? "bg-red-50 text-red-500"
-                                : "bg-canvas-soft text-ink-mute"
-                      )}
-                    >
-                      {o.status.replace(/_/g, " ")}
-                    </span>
+                              : o.status === "pending"
+                                ? "bg-stone-100 text-stone-500"
+                                : o.status === "preparing"
+                                  ? "bg-emerald/10 text-emerald-deep"
+                                  : o.status === "cancelled"
+                                    ? "bg-red-50 text-red-500"
+                                    : "bg-canvas-soft text-ink-mute"
+                          )}
+                        >
+                          {String(o.status || "pending").replace(/_/g, " ")}
+                        </span>
+                      </div>
+                      <DownloadOrderPdfButton
+                        order={o}
+                        variant="admin"
+                        label="PDF"
+                        className="px-2 py-1 text-[10px] border-emerald/30 text-emerald-deep"
+                      />
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

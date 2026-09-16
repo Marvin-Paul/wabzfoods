@@ -1,10 +1,12 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import { supabase } from "@/lib/supabaseClient";
+import { DEFAULT_SETTINGS, whatsappDigits } from "@/lib/supabase-data";
 
 /* ── Configuration defaults ── */
 const DEFAULT_PROPS = {
-  phoneNumber: "+256741253151",
+  phoneNumber: `+${DEFAULT_SETTINGS.whatsapp}`,
   message: "Hello! I'm interested in your services and would like more information.",
   tooltip: "Chat with us on WhatsApp",
   position: { bottom: 24, right: 24 },
@@ -51,6 +53,7 @@ export default function WhatsAppChatWidget({
   const [mounted, setMounted] = useState(false);
   const [showTooltip, setShowTooltip] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
+  const [resolvedPhone, setResolvedPhone] = useState(phoneNumber);
   const tooltipTimeoutRef = useRef(null);
 
   /* ── Only render on client (hydration safe) ── */
@@ -62,6 +65,34 @@ export default function WhatsAppChatWidget({
     window.addEventListener("resize", checkMobile);
     return () => window.removeEventListener("resize", checkMobile);
   }, []);
+
+  /* Load WhatsApp/phone from site_settings when present (whatsapp col may be missing). */
+  useEffect(() => {
+    let cancelled = false;
+    supabase
+      .from("site_settings")
+      .select("whatsapp, phone")
+      .eq("id", 1)
+      .maybeSingle()
+      .then(async (res) => {
+        let data = res.data;
+        if (res.error && /whatsapp/i.test(res.error.message || "")) {
+          const retry = await supabase
+            .from("site_settings")
+            .select("phone")
+            .eq("id", 1)
+            .maybeSingle();
+          data = retry.data;
+        }
+        if (cancelled || !data) return;
+        const digits = whatsappDigits(data.whatsapp || data.phone || phoneNumber);
+        setResolvedPhone(digits.startsWith("+") ? digits : `+${digits}`);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [phoneNumber]);
 
   /* ── Set CSS custom properties for theme support ── */
   useEffect(() => {
@@ -95,10 +126,10 @@ export default function WhatsAppChatWidget({
 
   /* ── WhatsApp click-to-chat URL ── */
   const waUrl = useCallback(() => {
-    const cleanNumber = phoneNumber.replace(/[^0-9]/g, "");
+    const cleanNumber = String(resolvedPhone || phoneNumber).replace(/[^0-9]/g, "");
     const encodedMessage = encodeURIComponent(message);
     return `https://wa.me/${cleanNumber}?text=${encodedMessage}`;
-  }, [phoneNumber, message]);
+  }, [resolvedPhone, phoneNumber, message]);
 
   const handleClick = useCallback(() => {
     window.open(waUrl(), "_blank", "noopener,noreferrer");
@@ -183,7 +214,7 @@ export default function WhatsAppChatWidget({
           height: btnSize,
           backgroundColor: color,
         }}
-        aria-label={`${tooltip} — ${phoneNumber}`}
+        aria-label={`${tooltip} — ${resolvedPhone || phoneNumber}`}
         title={isDesktop ? tooltip : undefined}
       >
         {/* Ripple ring */}

@@ -66,18 +66,26 @@ export default function ProfilePage() {
     let cancelled = false;
 
     const loadProfile = async () => {
-      const { data } = await supabase
+      const email = String(user.email).trim().toLowerCase();
+      let { data, error } = await supabase
         .from("profiles")
         .select("points, addresses, full_name, phone")
-        .eq("email", user.email)
+        .ilike("email", email)
         .maybeSingle();
+      if (error && /phone|42703|PGRST204/i.test(error.message || "")) {
+        ({ data, error } = await supabase
+          .from("profiles")
+          .select("points, addresses, full_name")
+          .ilike("email", email)
+          .maybeSingle());
+      }
       if (cancelled) return;
       if (data) {
         setProfile(data);
       } else {
         await supabase
           .from("profiles")
-          .upsert({ email: user.email, full_name: user.displayName || "" }, { onConflict: "email" })
+          .insert({ email, full_name: user.displayName || "" })
           .select()
           .then(({ data: d }) => {
             if (!cancelled && d) setProfile(d[0]);
@@ -136,7 +144,7 @@ export default function ProfilePage() {
     const { error } = await supabase
       .from("profiles")
       .update({ addresses: next })
-      .eq("email", user.email);
+      .ilike("email", user.email);
     if (error) {
       setAddrMsg("Couldn't save that address. Please try again.");
     } else {
@@ -151,7 +159,7 @@ export default function ProfilePage() {
   const removeAddress = async (index) => {
     const list = Array.isArray(profile?.addresses) ? profile.addresses : [];
     const next = list.filter((_, i) => i !== index);
-    await supabase.from("profiles").update({ addresses: next }).eq("email", user.email);
+    await supabase.from("profiles").update({ addresses: next }).ilike("email", user.email);
     setProfile((p) => ({ ...p, addresses: next }));
   };
 

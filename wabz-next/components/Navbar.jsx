@@ -15,7 +15,9 @@ import {
 import { useCart } from "@/components/CartContext";
 import { onAuthStateChanged, signOut as firebaseSignOut } from "firebase/auth";
 import { auth } from "@/lib/firebaseClient";
-import { ensureProfile, isAdminEmail } from "@/lib/profile";
+import { ensureAdminBootstrap } from "@/lib/ensureAdminBootstrap";
+import { ensureProfile } from "@/lib/profile";
+import { adminSession } from "@/lib/adminApi";
 
 /* ── Generate a unique HSL color from any string (email, name) ── */
 function getAvatarColor(str) {
@@ -98,7 +100,14 @@ export default function Navbar() {
       setIsAdmin(false);
       if (fbUser?.email) {
         await ensureProfile(fbUser);
-        setIsAdmin(await isAdminEmail(fbUser.email));
+        await ensureAdminBootstrap(fbUser);
+        // Same-origin /api/admin/me — avoids flaky browser→Supabase CORS-null.
+        try {
+          const session = await adminSession();
+          setIsAdmin(session?.isAdmin === true);
+        } catch {
+          setIsAdmin(false);
+        }
       }
     });
     return () => unsubscribe();

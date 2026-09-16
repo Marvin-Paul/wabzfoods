@@ -1,15 +1,34 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus, Minus, Trash2, ShoppingBag, ArrowRight } from "lucide-react";
 import { useCart } from "@/components/CartContext";
+import { supabase } from "@/lib/supabaseClient";
 import { DEFAULT_SETTINGS } from "@/lib/supabase-data";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetClose } from "@/components/ui/sheet";
 
 export default function CartDrawer() {
   const { items, isOpen, setOpen, addItem, updateQty, removeItem, count, total } = useCart();
-  const [deliveryFee] = useState(() => Number(DEFAULT_SETTINGS.delivery_fee) || 0);
+  const [deliveryFee, setDeliveryFee] = useState(() => Number(DEFAULT_SETTINGS.delivery_fee) || 0);
+
+  useEffect(() => {
+    let cancelled = false;
+    supabase
+      .from("site_settings")
+      .select("delivery_fee")
+      .eq("id", 1)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!cancelled && data?.delivery_fee != null) {
+          setDeliveryFee(Number(data.delivery_fee) || 0);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const grandTotal = total + deliveryFee;
 

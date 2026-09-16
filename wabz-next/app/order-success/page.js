@@ -3,8 +3,10 @@
 import React, { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
-import { mapOrder } from "@/lib/supabase-data";
+import { mapOrder, DEFAULT_SETTINGS, whatsappDigits } from "@/lib/supabase-data";
 import LiveOrderTracker from "@/components/LiveOrderTracker";
+import DownloadOrderPdfButton from "@/components/DownloadOrderPdfButton";
+import FeedbackForm from "@/components/FeedbackForm";
 import {
   CheckCircle2,
   Loader2,
@@ -67,9 +69,22 @@ export default function OrderSuccess() {
   const [orderId, setOrderId] = useState(null);
   const [order, setOrder] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [waNumber, setWaNumber] = useState(DEFAULT_SETTINGS.whatsapp);
   const nameMapRef = useRef({});
 
   useEffect(() => {
+    supabase
+      .from("site_settings")
+      .select("*")
+      .eq("id", 1)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data?.whatsapp || data?.phone) {
+          setWaNumber(data.whatsapp || data.phone);
+        }
+      })
+      .catch(() => {});
+
     const params = new URLSearchParams(window.location.search);
     const session_id = params.get("session_id");
     if (!session_id) {
@@ -111,10 +126,21 @@ export default function OrderSuccess() {
           if (!cancelled) setState("error");
         });
     load();
-    const interval = setInterval(load, 5000);
+    const interval = setInterval(load, 4000);
+    const channel = supabase
+      .channel(`order-success-${session_id}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "orders", filter: `order_id=eq.${session_id}` },
+        () => {
+          if (!cancelled) load();
+        }
+      )
+      .subscribe();
     return () => {
       cancelled = true;
       clearInterval(interval);
+      supabase.removeChannel(channel);
     };
   }, []);
 
@@ -124,7 +150,7 @@ export default function OrderSuccess() {
       ).toLocaleString()}. Please confirm.`
     : "";
   const waHref = order
-    ? `https://wa.me/256741253151?text=${encodeURIComponent(whatsappMessage)}`
+    ? `https://wa.me/${whatsappDigits(waNumber)}?text=${encodeURIComponent(whatsappMessage)}`
     : null;
 
   const copySummary = async () => {
@@ -276,6 +302,7 @@ export default function OrderSuccess() {
                     Confirm on WhatsApp
                   </a>
                 )}
+                <DownloadOrderPdfButton order={order} whatsapp={waNumber} />
                 <button
                   onClick={copySummary}
                   className="inline-flex items-center gap-2 px-6 py-4 rounded-xl border border-stone-200 text-sm font-medium text-stone-600 hover:text-stone-900 hover:border-stone-400 transition-all duration-300"
@@ -295,6 +322,15 @@ export default function OrderSuccess() {
                   <Soup size={14} />
                   Browse Menu
                 </Link>
+              </div>
+            </AnimatedSection>
+
+            <AnimatedSection delay={280}>
+              <div className="mt-10 max-w-md mx-auto text-left bg-white rounded-2xl border border-stone-200/80 p-5 shadow-sm">
+                <FeedbackForm
+                  title="How was your order?"
+                  subtitle="A quick rating helps us keep improving."
+                />
               </div>
             </AnimatedSection>
 

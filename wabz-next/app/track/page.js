@@ -5,6 +5,7 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
 import { mapOrder } from "@/lib/supabase-data";
 import LiveOrderTracker from "@/components/LiveOrderTracker";
+import DownloadOrderPdfButton from "@/components/DownloadOrderPdfButton";
 import { Package, ArrowRight, Radio, ShoppingBag, MapPin, Phone, Clock, Soup } from "lucide-react";
 
 /* ── Entrance animation hook ── */
@@ -128,10 +129,22 @@ export default function Track() {
           setLoading(false);
         }
       });
-    const interval = setInterval(() => load(), 5000);
+    // Poll + realtime so admin status changes show up on this page quickly.
+    const interval = setInterval(() => load(), 4000);
+    const channel = supabase
+      .channel(`track-orders-${phoneKey || "anon"}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "orders" },
+        () => {
+          if (!cancelled) load();
+        }
+      )
+      .subscribe();
     return () => {
       cancelled = true;
       clearInterval(interval);
+      supabase.removeChannel(channel);
     };
   }, [phone, phoneKey]);
 
@@ -276,8 +289,13 @@ export default function Track() {
         return { label: "On its way!", color: "bg-blue-500" };
       case "delivered":
         return { label: "Delivered", color: "bg-emerald-500" };
+      case "cancelled":
+        return { label: "Cancelled", color: "bg-red-500" };
       default:
-        return { label: active.status, color: "bg-stone-400" };
+        return {
+          label: String(active.status || "pending").replace(/_/g, " "),
+          color: "bg-stone-400",
+        };
     }
   })();
 
@@ -402,6 +420,10 @@ export default function Track() {
                   </div>
                 )}
               </div>
+            </div>
+
+            <div className="mt-5 pt-4 border-t border-stone-100 flex justify-end">
+              <DownloadOrderPdfButton order={active} variant="ghost" label="Download PDF" />
             </div>
           </div>
         </AnimatedSection>

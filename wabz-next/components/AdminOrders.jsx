@@ -1,11 +1,13 @@
 "use client";
 
 import React, { useEffect, useState, useRef } from "react";
-import { supabase } from "@/lib/supabaseClient";
-import { adminWrite } from "@/lib/adminApi";
-import { mapOrder } from "@/lib/supabase-data";
+import { adminRead, adminWrite } from "@/lib/adminApi";
+import { mapOrder, ORDER_STATUSES, normalizeOrderStatus } from "@/lib/supabase-data";
+import { useToast } from "@/components/ui/use-toast";
+import DownloadOrderPdfButton from "@/components/DownloadOrderPdfButton";
+import { Trash2 } from "lucide-react";
 
-const STATUSES = ["pending", "preparing", "ready", "out_for_delivery", "delivered", "cancelled"];
+const STATUSES = ORDER_STATUSES;
 
 const STATUS_STYLE = {
   pending: "bg-canvas-soft text-ink-mute border-hairline-strong",
@@ -17,43 +19,99 @@ const STATUS_STYLE = {
 };
 
 export default function AdminOrders() {
+  const { toast } = useToast();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("all");
   const nameMapRef = useRef({});
 
-  const load = () =>
-    supabase
-      .from("orders")
-      .select("*, order_items(*)")
-      .order("created_at", { ascending: false })
-      .limit(100)
-      .then(({ data }) => setOrders((data || []).map((o) => mapOrder(o, nameMapRef.current))))
-      .catch((err) => console.error("Admin orders fetch failed:", err));
+  const load = async () => {
+    try {
+      const data = await adminRead("orders", {
+        select: "*, order_items(*)",
+        order: { column: "created_at", ascending: false },
+        limit: 100,
+      });
+      setOrders((data || []).map((o) => mapOrder(o, nameMapRef.current)));
+    } catch (err) {
+      console.error("Admin orders fetch failed:", err);
+    }
+  };
 
   useEffect(() => {
-    supabase
-      .from("food_items")
-      .select("item_id, name")
-      .then(({ data }) => {
+    let cancelled = false;
+    (async () => {
+      // Resolve food names before the first orders paint so list + PDF show dish names.
+      try {
+        const data = await adminRead("food_items", { select: "item_id, name" });
         const m = {};
         (data || []).forEach((f) => {
           m[f.item_id] = f.name;
         });
-        nameMapRef.current = m;
-      })
-      .catch(() => {});
-    load().finally(() => setLoading(false));
+        if (!cancelled) nameMapRef.current = m;
+      } catch {
+        /* names fall back to item_id */
+      }
+      if (!cancelled) {
+        await load();
+        setLoading(false);
+      }
+    })();
     const interval = setInterval(() => load(), 5000);
-    return () => clearInterval(interval);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
   }, []);
 
-  const updateStatus = async (id, status) => {
+  const updateStatus = async (id, nextStatus) => {
+    const status = normalizeOrderStatus(nextStatus);
+    const previous = orders.find((o) => o.id === id)?.status;
+    setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, status } : o)));
     try {
-      await adminWrite("orders", "update", { status }, { order_id: id });
-      setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, status } : o)));
+      try {
+        await adminWrite(
+          "orders",
+          "update",
+          { status, status_updated_at: new Date().toISOString() },
+          { order_id: id }
+        );
+      } catch (err) {
+        // Older DBs may lack status_updated_at — still update status.
+        if (!/status_updated_at/i.test(err?.message || "")) throw err;
+        await adminWrite("orders", "update", { status }, { order_id: id });
+      }
+      await load();
+      toast({
+        title: "Order updated",
+        description: `Status set to ${status.replace(/_/g, " ")}.`,
+      });
     } catch (err) {
       console.error("Failed to update order status:", err.message);
+      if (previous) {
+        setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, status: previous } : o)));
+      }
+      toast({
+        title: "Couldn't update order",
+        description: err?.message || "Sign in as admin and try again.",
+      });
+    }
+  };
+
+  const removeOrder = async (o) => {
+    if (!confirm(`Delete order for ${o.customer_name || "customer"}? This cannot be undone.`)) {
+      return;
+    }
+    try {
+      // order_items cascade via order_items_order_id_fkey when present.
+      await adminWrite("orders", "delete", null, { order_id: o.id });
+      setOrders((prev) => prev.filter((x) => x.id !== o.id));
+      toast({ title: "Order deleted", description: "Removed from the database." });
+    } catch (err) {
+      toast({
+        title: "Couldn't delete order",
+        description: err?.message || "Try again.",
+      });
     }
   };
 
@@ -61,7 +119,6 @@ export default function AdminOrders() {
 
   return (
     <div>
-      {/* Filter pills */}
       <div className="flex gap-1.5 mb-6 overflow-x-auto pb-1 scrollbar-hide">
         {["all", ...STATUSES].map((s) => (
           <button
@@ -149,6 +206,12 @@ export default function AdminOrders() {
                 >
                   {o.status.replace(/_/g, " ")}
                 </span>
+                <DownloadOrderPdfButton
+                  order={o}
+                  variant="admin"
+                  label="Download PDF"
+                  className="border-emerald/30 text-emerald-deep hover:text-ink hover:border-emerald"
+                />
                 <select
                   value={o.status}
                   onChange={(e) => updateStatus(o.id, e.target.value)}
@@ -160,6 +223,15 @@ export default function AdminOrders() {
                     </option>
                   ))}
                 </select>
+                <button
+                  type="button"
+                  onClick={() => removeOrder(o)}
+                  className="p-1.5 rounded-[4px] text-ink-faint hover:text-accent-tomato hover:bg-red-50 transition-all"
+                  aria-label={`Delete order ${o.id}`}
+                  title="Delete order"
+                >
+                  <Trash2 size={14} />
+                </button>
               </div>
             </div>
           ))}

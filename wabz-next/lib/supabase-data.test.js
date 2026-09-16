@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { mapFoodProduct, mapProduct, mapOrder, DEFAULT_SETTINGS } from "./supabase-data.js";
+import {
+  mapFoodProduct,
+  mapProduct,
+  mapOrder,
+  normalizeOrderStatus,
+  DEFAULT_SETTINGS,
+  whatsappDigits,
+} from "./supabase-data.js";
 
 describe("mapFoodProduct", () => {
   it("maps a Supabase food_items row to the UI product model", () => {
@@ -37,6 +44,18 @@ describe("mapFoodProduct", () => {
     expect(product.available).toBe(true);
   });
 
+  it("normalizes legacy category slugs and dietary casing", () => {
+    const product = mapFoodProduct({
+      item_id: 2,
+      name: "Matooke",
+      price: 10000,
+      dietary: ["Vegetarian", "Halal"],
+      categories: { category_code: "local-foods" },
+    });
+    expect(product.category).toBe("local");
+    expect(product.dietary).toEqual(["vegetarian", "halal"]);
+  });
+
   it("coerces price to a number and defaults prep/kcal", () => {
     const product = mapFoodProduct({
       item_id: 1,
@@ -71,6 +90,21 @@ describe("mapProduct", () => {
   });
 });
 
+describe("normalizeOrderStatus", () => {
+  it("normalizes legacy labels to canonical track keys", () => {
+    expect(normalizeOrderStatus("Out for Delivery")).toBe("out_for_delivery");
+    expect(normalizeOrderStatus("completed")).toBe("delivered");
+    expect(normalizeOrderStatus("Confirmed")).toBe("pending");
+    expect(normalizeOrderStatus("cooking")).toBe("preparing");
+    expect(normalizeOrderStatus("on_the_way")).toBe("out_for_delivery");
+  });
+
+  it("passes through canonical statuses", () => {
+    expect(normalizeOrderStatus("ready")).toBe("ready");
+    expect(normalizeOrderStatus("cancelled")).toBe("cancelled");
+  });
+});
+
 describe("mapOrder", () => {
   it("maps order fields and nested order items", () => {
     const order = mapOrder({
@@ -89,6 +123,20 @@ describe("mapOrder", () => {
     expect(order.items).toHaveLength(1);
     expect(order.items[0].qty).toBe(2);
     expect(order.customer_name).toBe("Sarah N.");
+  });
+
+  it("normalizes legacy status strings for the track UI", () => {
+    const order = mapOrder({
+      order_id: "o3",
+      order_type: "delivery",
+      status: "Out For Delivery",
+      payment_status: "Paid",
+      total_amount: 10000,
+      created_at: "2026-03-12T12:00:00Z",
+      order_items: [],
+    });
+    expect(order.status).toBe("out_for_delivery");
+    expect(order.payment_status).toBe("paid");
   });
 
   it("resolves item names via the itemNames map and falls back for legacy rows", () => {
@@ -119,5 +167,12 @@ describe("DEFAULT_SETTINGS", () => {
     expect(DEFAULT_SETTINGS.opening_time).toBe("08:00");
     expect(DEFAULT_SETTINGS.closing_time).toBe("22:00");
     expect(DEFAULT_SETTINGS.delivery_fee).toBe("5000");
+  });
+});
+
+describe("whatsappDigits", () => {
+  it("strips non-digits for wa.me links", () => {
+    expect(whatsappDigits("+256 750 260 654")).toBe("256750260654");
+    expect(whatsappDigits("")).toBe(DEFAULT_SETTINGS.whatsapp);
   });
 });

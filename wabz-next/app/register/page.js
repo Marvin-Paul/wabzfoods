@@ -1,10 +1,14 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { signInWithPopup } from "firebase/auth";
-import { auth, googleProvider } from "@/lib/firebaseClient";
+import {
+  completeGoogleRedirectSignIn,
+  googleSignInErrorMessage,
+  signInWithGoogle,
+} from "@/lib/googleSignIn";
+import { ensureAdminBootstrap } from "@/lib/ensureAdminBootstrap";
 import { ensureProfile } from "@/lib/profile";
 import { Button } from "@/components/ui/button";
 import { UserPlus, Loader2 } from "lucide-react";
@@ -14,21 +18,41 @@ import GoogleIcon from "@/components/GoogleIcon";
 export default function Register() {
   const router = useRouter();
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const result = await completeGoogleRedirectSignIn();
+        if (cancelled) return;
+        if (result?.user) {
+          await ensureProfile(result.user);
+          await ensureAdminBootstrap(result.user);
+          if (!cancelled) router.replace("/");
+          return;
+        }
+      } catch (err) {
+        if (!cancelled) setError(googleSignInErrorMessage(err));
+      }
+      if (!cancelled) setLoading(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
 
   const handleGoogle = async () => {
     setError("");
     setLoading(true);
     try {
-      const { user } = await signInWithPopup(auth, googleProvider);
+      const { user, redirected } = await signInWithGoogle();
+      if (redirected) return;
       await ensureProfile(user);
+      await ensureAdminBootstrap(user);
       router.push("/");
     } catch (err) {
-      setError(
-        err?.code === "auth/popup-closed-by-user"
-          ? "Sign-in window was closed. Try again."
-          : err?.message || "Could not sign in with Google. Please try again."
-      );
+      setError(googleSignInErrorMessage(err));
       setLoading(false);
     }
   };

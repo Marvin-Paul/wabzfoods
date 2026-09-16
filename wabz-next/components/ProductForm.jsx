@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabaseClient";
-import { adminWrite } from "@/lib/adminApi";
+import { adminRead, adminWrite } from "@/lib/adminApi";
 import { useToast } from "@/components/ui/use-toast";
 import MediaPicker from "./MediaPicker/MediaPicker";
 import { X } from "lucide-react";
@@ -20,8 +19,19 @@ const EMPTY = {
   spice_level: "",
 };
 
-const DIETARY_OPTIONS = ["Vegetarian", "Vegan", "Halal", "Gluten-Free"];
+const DIETARY_OPTIONS = [
+  { value: "vegetarian", label: "Vegetarian" },
+  { value: "vegan", label: "Vegan" },
+  { value: "halal", label: "Halal" },
+  { value: "gluten-free", label: "Gluten-Free" },
+];
 const SPICE_LEVELS = ["", "mild", "medium", "hot"];
+
+function normalizeDietary(list) {
+  return (Array.isArray(list) ? list : [])
+    .map((d) => String(d).trim().toLowerCase())
+    .filter(Boolean);
+}
 
 export default function ProductForm({ product, onClose }) {
   const { toast } = useToast();
@@ -33,26 +43,22 @@ export default function ProductForm({ product, onClose }) {
   const isEdit = !!product;
 
   useEffect(() => {
-    // Build category code → category_id map on mount
-    supabase
-      .from("categories")
-      .select("category_id, category_code")
-      .then(({ data, error }) => {
-        if (error) {
-          console.error("Failed to load categories:", error.message);
-          toast({ title: "Error", description: "Failed to load categories: " + error.message });
-          return;
-        }
+    // Build category code → category_id map on mount (same-origin admin API).
+    adminRead("categories", { select: "category_id, category_code" })
+      .then((data) => {
         const map = {};
         for (const c of data || []) map[c.category_code] = c.category_id;
         setCatMap(map);
       })
       .catch((err) => {
         console.error("Failed to load categories:", err);
-        toast({ title: "Error", description: "Failed to load categories. Check your connection." });
+        toast({
+          title: "Error",
+          description: "Failed to load categories. Check your connection.",
+        });
       })
       .finally(() => setCatLoading(false));
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     if (product) {
@@ -61,6 +67,7 @@ export default function ProductForm({ product, onClose }) {
         ...product,
         subcategory: product.subcategory || "",
         price: String(product.price ?? ""),
+        dietary: normalizeDietary(product.dietary),
       });
     }
   }, [product]);
@@ -93,7 +100,7 @@ export default function ProductForm({ product, onClose }) {
       category_id: categoryId,
       is_available: !!form.available,
       is_featured: !!form.featured,
-      dietary: form.dietary,
+      dietary: normalizeDietary(form.dietary),
       spice_level: form.spice_level,
     };
 
@@ -223,17 +230,17 @@ export default function ProductForm({ product, onClose }) {
               </label>
               <div className="mt-1.5 flex flex-wrap gap-2">
                 {DIETARY_OPTIONS.map((d) => {
-                  const active = (form.dietary || []).includes(d);
+                  const active = (form.dietary || []).includes(d.value);
                   return (
                     <button
                       type="button"
-                      key={d}
+                      key={d.value}
                       onClick={() =>
                         setField(
                           "dietary",
                           active
-                            ? (form.dietary || []).filter((x) => x !== d)
-                            : [...(form.dietary || []), d]
+                            ? (form.dietary || []).filter((x) => x !== d.value)
+                            : [...(form.dietary || []), d.value]
                         )
                       }
                       className={`px-3 py-1.5 rounded-sm text-xs font-medium border transition-all ${
@@ -242,7 +249,7 @@ export default function ProductForm({ product, onClose }) {
                           : "bg-canvas text-ink-mute border-hairline-strong hover:border-emerald/40"
                       }`}
                     >
-                      {d}
+                      {d.label}
                     </button>
                   );
                 })}

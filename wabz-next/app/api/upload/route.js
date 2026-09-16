@@ -1,11 +1,6 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { createAnonServerClient, getSupabaseUrl } from "@/lib/supabaseServer";
 
-const SUPABASE_URL =
-  process.env.NEXT_PUBLIC_SUPABASE_URL || "https://apnxvhjlpahiepwntpmn.supabase.co";
-const SUPABASE_ANON_KEY =
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFwbnh2aGpscGFoaWVwd250cG1uIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyMTY0MDAsImV4cCI6MjA5Mjc5MjQwMH0.7GX9Pt-gW43fkoiTytFGIhzkfUnQI9H9iK4YyiBawbM";
 const BUCKET = "Wabzfoods";
 
 // Files are stored in Supabase Storage (not the server filesystem) so uploads
@@ -41,7 +36,8 @@ export async function POST(request) {
     const storagePath = `uploads/${safeName}`;
 
     const arrayBuffer = await file.arrayBuffer();
-    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const supabaseUrl = getSupabaseUrl();
+    const supabase = createAnonServerClient();
     const { error } = await supabase.storage.from(BUCKET).upload(storagePath, arrayBuffer, {
       contentType: file.type,
       upsert: true,
@@ -49,7 +45,7 @@ export async function POST(request) {
     if (error) throw new Error(error.message);
 
     return NextResponse.json({
-      url: `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${storagePath}`,
+      url: `${supabaseUrl}/storage/v1/object/public/${BUCKET}/${storagePath}`,
       filename: safeName,
     });
   } catch (err) {

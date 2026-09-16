@@ -3,15 +3,17 @@
 import React, { useEffect, useState, useRef, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabaseClient";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "@/lib/firebaseClient";
-import { isAdminEmail } from "@/lib/profile";
-import { mapFoodProduct, mapOrder } from "@/lib/supabase-data";
+import { ensureAdminBootstrap } from "@/lib/ensureAdminBootstrap";
+import { adminRead, adminSession, adminWrite } from "@/lib/adminApi";
+import { DEFAULT_SETTINGS, mapFoodProduct, mapOrder } from "@/lib/supabase-data";
 import AdminMenu from "@/components/AdminMenu";
 import AdminDashboard from "@/components/AdminDashboard";
 import MenuManagement from "@/components/MenuManagement/MenuManagement";
 import AdminOrders from "@/components/AdminOrders";
+import AdminUsers from "@/components/AdminUsers";
+import AdminFeedback from "@/components/AdminFeedback";
 import {
   LayoutDashboard,
   UtensilsCrossed,
@@ -81,38 +83,46 @@ export default function AdminPage() {
   const [activeTab, setActiveTab] = useState("dashboard");
   const [products, setProducts] = useState([]);
   const [orders, setOrders] = useState([]);
+  const [ordersLoadError, setOrdersLoadError] = useState("");
   const [authChecked, setAuthChecked] = useState(false);
   const [loading, setLoading] = useState(true);
   const nameMapRef = useRef({});
 
-  const [settings, setSettings] = useState({
-    name: "",
-    phone: "",
-    address: "",
-    delivery_radius: "",
-    delivery_fee: "",
-    opening_time: "",
-    closing_time: "",
-    stat_menu_items: "150+",
-    stat_orders_delivered: "12K+",
-    stat_avg_delivery_time: "30m",
-    stat_expert_chefs: "15+",
-  });
+  const [settings, setSettings] = useState({ ...DEFAULT_SETTINGS });
   const [settingsLoading, setSettingsLoading] = useState(true);
   const [settingsSaving, setSettingsSaving] = useState(false);
   const [settingsSaved, setSettingsSaved] = useState(false);
   const [settingsError, setSettingsError] = useState("");
+  const [settingsWarn, setSettingsWarn] = useState("");
 
   // Guard the admin panel — only users with the admin role may access it.
+  // Bootstrap allowlisted emails here (not only on login) so a race with Navbar
+  // or a prior failed bootstrap does not bounce the first admin to "/".
   useEffect(() => {
     let active = true;
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       if (!fbUser?.email) {
-        router.replace("/login");
+        if (active) {
+          router.replace("/login?next=/admin&msg=signin");
+        }
         return;
       }
-      const admin = await isAdminEmail(fbUser.email);
-      if (active && admin) {
+      await ensureAdminBootstrap(fbUser);
+      // After await, ignore stale callbacks (Strict Mode remount / sign-out).
+      if (!active) return;
+      let admin = false;
+      try {
+        const session = await adminSession();
+        admin = session?.isAdmin === true;
+      } catch (err) {
+        console.error("Admin session check failed:", err?.message || err);
+        if (/sign in again/i.test(err?.message || "")) {
+          if (active) router.replace("/login?next=/admin&msg=signin");
+          return;
+        }
+      }
+      if (!active) return;
+      if (admin) {
         setAuthChecked(true);
       } else {
         router.replace("/");
@@ -158,60 +168,133 @@ export default function AdminPage() {
     }
   }, []);
 
+  // Load admin data only after Firebase session is confirmed — avoids
+  // "You need to sign in again" when auth.currentUser is still null on first paint.
   useEffect(() => {
-    const loadItemNames = () =>
-      supabase
-        .from("food_items")
-        .select("item_id, name")
-        .then(({ data }) => {
-          const m = {};
-          (data || []).forEach((f) => {
-            m[f.item_id] = f.name;
-          });
-          nameMapRef.current = m;
-        })
-        .catch(() => {});
+    if (!authChecked) return;
 
-    Promise.all([
-      loadItemNames(),
-      supabase
-        .from("food_items")
-        .select("*, categories!inner(category_code)")
-        .order("item_id", { ascending: true })
-        .then(({ data }) => {
-          if (data) setProducts((data || []).map(mapFoodProduct));
+    let cancelled = false;
+    const loadItemNames = async () => {
+      try {
+        const data = await adminRead("food_items", {
+          select: "item_id, name",
+        });
+        const m = {};
+        (data || []).forEach((f) => {
+          m[f.item_id] = f.name;
+        });
+        nameMapRef.current = m;
+      } catch {
+        // names stay empty; order lines still render
+      }
+    };
+
+    const loadProducts = async () => {
+      try {
+        const data = await adminRead("food_items", {
+          select: "*, categories!inner(category_code)",
+          order: { column: "item_id", ascending: true },
+        });
+        if (!cancelled) setProducts((data || []).map(mapFoodProduct));
+      } catch (err) {
+        console.error("Admin products fetch failed:", err);
+        // Fallback without inner join if the category relationship is missing.
+        try {
+          const data = await adminRead("food_items", {
+            select: "*",
+            order: { column: "item_id", ascending: true },
+          });
+          if (!cancelled) setProducts((data || []).map(mapFoodProduct));
+        } catch (err2) {
+          console.error("Admin products fallback failed:", err2);
+        }
+      }
+    };
+
+    const loadOrders = async () => {
+      try {
+        let data;
+        try {
+          data = await adminRead("orders", {
+            select: "*, order_items(*)",
+            order: { column: "created_at", ascending: false },
+            limit: 500,
+          });
+        } catch (embedErr) {
+          // If the order_items embed fails (missing FK), still load order headers.
+          console.error("Admin orders embed failed, retrying without items:", embedErr);
+          data = await adminRead("orders", {
+            select: "*",
+            order: { column: "created_at", ascending: false },
+            limit: 500,
+          });
+        }
+        if (!cancelled) {
+          setOrders((data || []).map((o) => mapOrder(o, nameMapRef.current)));
+          setOrdersLoadError("");
+        }
+      } catch (err) {
+        console.error("Admin orders fetch failed:", err);
+        if (!cancelled) {
+          setOrdersLoadError(err?.message || "Couldn't load orders.");
+        }
+      }
+    };
+
+    (async () => {
+      await loadItemNames();
+      if (cancelled) return;
+      await Promise.all([
+        loadProducts(),
+        loadOrders(),
+        adminRead("site_settings", {
+          select: "*",
+          match: { id: 1 },
         })
-        .catch(() => {}),
-      supabase
-        .from("orders")
-        .select("*, order_items(*)")
-        .order("created_at", { ascending: false })
-        .limit(100)
-        .then(({ data }) => {
-          if (data) setOrders((data || []).map((o) => mapOrder(o, nameMapRef.current)));
-        })
-        .catch(() => {}),
-    ]).finally(() => {
-      setLoading(false);
-      setSettingsLoading(false);
-    });
-  }, []);
+          .then((rows) => {
+            const data = rows?.[0];
+            if (!cancelled && data) setSettings((prev) => ({ ...prev, ...data }));
+          })
+          .catch((err) => console.error("Admin settings fetch failed:", err)),
+      ]);
+      if (!cancelled) {
+        setLoading(false);
+        setSettingsLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authChecked]);
 
   const prevPendingRef = useRef(0);
   const hasPolledRef = useRef(false);
 
   useEffect(() => {
+    if (!authChecked) return;
+
     const poll = async () => {
       try {
-        const { data } = await supabase
-          .from("orders")
-          .select("*, order_items(*)")
-          .order("created_at", { ascending: false })
-          .limit(100);
+        let data;
+        try {
+          data = await adminRead("orders", {
+            select: "*, order_items(*)",
+            order: { column: "created_at", ascending: false },
+            limit: 500,
+          });
+        } catch {
+          data = await adminRead("orders", {
+            select: "*",
+            order: { column: "created_at", ascending: false },
+            limit: 500,
+          });
+        }
         const allOrders = (data || []).map((o) => mapOrder(o, nameMapRef.current));
         const currentPending = allOrders.filter((o) => o.status === "pending").length;
         const prevPending = prevPendingRef.current;
         setOrders(allOrders);
+        setOrdersLoadError("");
         if (currentPending > prevPending) {
           if (hasPolledRef.current) playNotificationSound();
           updateBadge(currentPending);
@@ -224,24 +307,62 @@ export default function AdminPage() {
         // retry next interval
       }
     };
+    // Refresh once soon after mount, then keep polling for new orders.
+    const kickoff = setTimeout(poll, 1500);
     const interval = setInterval(poll, 5000);
     return () => {
+      clearTimeout(kickoff);
       clearInterval(interval);
       updateBadge(0);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [authChecked]);
 
   const saveSettings = async (e) => {
     e.preventDefault();
     setSettingsSaving(true);
     setSettingsSaved(false);
     setSettingsError("");
+    setSettingsWarn("");
     try {
-      // There is no settings table yet — these values are compiled into the
-      // site (lib/supabase-data.js), so this form only edits local state.
+      const payload = {
+        id: 1,
+        name: settings.name || "",
+        phone: settings.phone || "",
+        whatsapp: settings.whatsapp || DEFAULT_SETTINGS.whatsapp,
+        address: settings.address || "",
+        delivery_fee: String(settings.delivery_fee ?? ""),
+        delivery_radius: String(settings.delivery_radius ?? ""),
+        opening_time: settings.opening_time || "",
+        closing_time: settings.closing_time || "",
+        footer_accent: settings.footer_accent || DEFAULT_SETTINGS.footer_accent,
+        footer_accent_secondary:
+          settings.footer_accent_secondary || DEFAULT_SETTINGS.footer_accent_secondary,
+        stat_menu_items: settings.stat_menu_items || "",
+        stat_orders_delivered: settings.stat_orders_delivered || "",
+        stat_avg_delivery_time: settings.stat_avg_delivery_time || "",
+        stat_expert_chefs: settings.stat_expert_chefs || "",
+        updated_at: new Date().toISOString(),
+      };
+      try {
+        await adminWrite("site_settings", "upsert", payload, null, {
+          upsert: { onConflict: "id" },
+        });
+      } catch (err) {
+        // Live DB currently lacks site_settings.whatsapp — save the rest.
+        if (!/whatsapp/i.test(err?.message || "")) throw err;
+        const { whatsapp: _wa, ...withoutWhatsapp } = payload;
+        await adminWrite("site_settings", "upsert", withoutWhatsapp, null, {
+          upsert: { onConflict: "id" },
+        });
+        setSettingsWarn(
+          "Saved other fields. Run supabase/migrations/20260328_apply_live.sql to persist WhatsApp."
+        );
+      }
       setSettingsSaved(true);
       setTimeout(() => setSettingsSaved(false), 3000);
+    } catch (err) {
+      setSettingsError(err?.message || "Couldn't save settings. Try again.");
     } finally {
       setSettingsSaving(false);
     }
@@ -318,6 +439,7 @@ export default function AdminPage() {
             products={products}
             orders={orders}
             loading={loading}
+            loadError={ordersLoadError}
             onNavigate={(tab) => setActiveTab(tab)}
           />
         )}
@@ -357,23 +479,9 @@ export default function AdminPage() {
           <div>
             <SectionHeader
               title="Registered Users"
-              description="View all registered customer accounts."
+              description="Firebase Google accounts mirrored in the profiles table — name, email, points, and admin role."
             />
-            <div className="bg-canvas border border-hairline rounded-sm p-6">
-              <p className="text-sm text-ink-mute leading-relaxed">
-                Customer accounts live in Supabase Auth, which the anon key used by this site cannot
-                read. To view or manage users, sign in to the{" "}
-                <a
-                  href="https://supabase.com/dashboard/project/apnxvhjlpahiepwntpmn/auth/users"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-emerald-deep underline underline-offset-2 hover:text-ink transition-colors"
-                >
-                  Supabase dashboard
-                </a>{" "}
-                — users can&apos;t be listed from the admin panel with the current permissions.
-              </p>
-            </div>
+            <AdminUsers />
           </div>
         )}
 
@@ -384,14 +492,9 @@ export default function AdminPage() {
           <div>
             <SectionHeader
               title="Customer Feedback"
-              description="Reviews and ratings left by customers."
+              description="Reviews submitted from the site footer and order-success page."
             />
-            <div className="bg-canvas border border-hairline rounded-sm p-6">
-              <p className="text-sm text-ink-mute leading-relaxed">
-                Reviews aren&apos;t collected on the site yet, so there&apos;s nothing to display
-                here. Once a feedback table is added, this tab will show real submissions.
-              </p>
-            </div>
+            <AdminFeedback />
           </div>
         )}
 
@@ -425,11 +528,26 @@ export default function AdminPage() {
                     placeholder="+256 700 000 000"
                   />
                   <InputField
+                    label="WhatsApp (digits for wa.me)"
+                    value={settings.whatsapp}
+                    onChange={(v) => setSetting("whatsapp", v)}
+                    placeholder="256750260654"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                  <InputField
                     label="Delivery Fee (UGX)"
                     value={settings.delivery_fee}
                     onChange={(v) => setSetting("delivery_fee", v)}
                     type="number"
                     placeholder="5000"
+                  />
+                  <InputField
+                    label="Delivery Radius (km)"
+                    value={settings.delivery_radius}
+                    onChange={(v) => setSetting("delivery_radius", v)}
+                    type="number"
+                    placeholder="10"
                   />
                 </div>
                 <TextareaField
@@ -437,13 +555,6 @@ export default function AdminPage() {
                   value={settings.address}
                   onChange={(v) => setSetting("address", v)}
                   placeholder="123 Kampala Road, Kampala, Uganda"
-                />
-                <InputField
-                  label="Delivery Radius (km)"
-                  value={settings.delivery_radius}
-                  onChange={(v) => setSetting("delivery_radius", v)}
-                  type="number"
-                  placeholder="10"
                 />
 
                 <div>
@@ -501,17 +612,23 @@ export default function AdminPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-end gap-3 pt-2 border-t border-hairline">
+                <div className="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-hairline">
                   {settingsError && (
                     <span className="text-xs text-accent-tomato flex items-center gap-1">
                       <AlertCircle size={12} />
                       {settingsError}
                     </span>
                   )}
-                  {settingsSaved && (
-                    <span className="text-xs text-accent-yellow flex items-center gap-1">
-                      <AlertCircle size={12} /> Preview only — defaults are compiled in
-                      lib/supabase-data.js until a settings table is added.
+                  {!settingsError && settingsWarn && (
+                    <span className="text-xs text-ink-mute flex items-center gap-1 max-w-md text-right">
+                      <AlertCircle size={12} className="shrink-0" />
+                      {settingsWarn}
+                    </span>
+                  )}
+                  {!settingsError && settingsSaved && !settingsWarn && (
+                    <span className="text-xs text-emerald-deep flex items-center gap-1">
+                      <AlertCircle size={12} /> Settings saved. Customers will see updates on
+                      refresh.
                     </span>
                   )}
                   <GreenButton

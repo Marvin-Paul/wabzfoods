@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import { auth } from "@/lib/firebaseClient";
+import { onAuthStateChanged } from "firebase/auth";
 import { DEFAULT_SETTINGS, LOYALTY, pointsForOrder, pointsToDiscount } from "@/lib/supabase-data";
 import { useCart } from "@/components/CartContext";
 import { Image } from "@/components/ui/image";
@@ -64,7 +65,23 @@ function AnimatedSection({ children, className = "", delay = 0 }) {
 export default function Checkout() {
   const { items, total, clearCart } = useCart();
   const router = useRouter();
-  const [settings] = useState(DEFAULT_SETTINGS);
+  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+
+  useEffect(() => {
+    let cancelled = false;
+    supabase
+      .from("site_settings")
+      .select("*")
+      .eq("id", 1)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!cancelled && data) setSettings({ ...DEFAULT_SETTINGS, ...data });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const [form, setForm] = useState({
     customer_name: "",
@@ -92,26 +109,40 @@ export default function Checkout() {
 
   // Load the customer's loyalty balance and saved addresses when signed in.
   useEffect(() => {
-    const fbUser = auth.currentUser;
-    if (!fbUser?.email) return;
     let cancelled = false;
-    supabase
-      .from("profiles")
-      .select("points, addresses, full_name, phone")
-      .eq("email", fbUser.email)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (cancelled || !data) return;
-        setProfile(data);
-        setForm((f) => ({
-          ...f,
-          customer_name: f.customer_name || data.full_name || "",
-          phone: f.phone || data.phone || "",
-        }));
-      })
-      .catch(() => {});
+    const unsubscribe = onAuthStateChanged(auth, (fbUser) => {
+      if (!fbUser?.email) {
+        if (!cancelled) setProfile(null);
+        return;
+      }
+      supabase
+        .from("profiles")
+        .select("points, addresses, full_name, phone")
+        .ilike("email", fbUser.email)
+        .maybeSingle()
+        .then(async (res) => {
+          let data = res.data;
+          if (res.error && /phone|42703|PGRST204/i.test(res.error.message || "")) {
+            const retry = await supabase
+              .from("profiles")
+              .select("points, addresses, full_name")
+              .ilike("email", fbUser.email)
+              .maybeSingle();
+            data = retry.data;
+          }
+          if (cancelled || !data) return;
+          setProfile(data);
+          setForm((f) => ({
+            ...f,
+            customer_name: f.customer_name || data.full_name || "",
+            phone: f.phone || data.phone || "",
+          }));
+        })
+        .catch(() => {});
+    });
     return () => {
       cancelled = true;
+      unsubscribe();
     };
   }, []);
 
@@ -147,7 +178,12 @@ export default function Checkout() {
         .eq("code", code)
         .maybeSingle();
       if (error || !data) {
-        setPromoError("That promo code doesn't exist.");
+        // PGRST205 = relation missing (migration not applied yet).
+        if (/PGRST205|does not exist|schema cache/i.test(error?.message || error?.code || "")) {
+          setPromoError("Promo codes aren't set up yet. Ask the kitchen to apply the latest SQL.");
+        } else {
+          setPromoError("That promo code doesn't exist.");
+        }
         setPromo(null);
         return;
       }
@@ -241,12 +277,17 @@ export default function Checkout() {
         if (itemsError) throw itemsError;
       }
 
-      // Bump the promo usage count.
-      if (promo) {
-        await supabase
-          .from("promo_codes")
-          .update({ used_count: (promo.used_count || 0) + 1 })
-          .eq("code", promo.code);
+      // Bump promo usage. Firebase ≠ Supabase Auth, so anon RLS blocks UPDATEs;
+      // /api/promo/claim uses the service role (and prefers claim_promo_code RPC).
+      if (promo?.code) {
+        const claimRes = await fetch("/api/promo/claim", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: promo.code }),
+        });
+        if (!claimRes.ok) {
+          console.warn("Promo claim failed after order insert:", await claimRes.text());
+        }
       }
 
       // Update the customer's loyalty balance (earn minus redeemed).
@@ -254,7 +295,7 @@ export default function Checkout() {
         await supabase
           .from("profiles")
           .update({ points: balancePoints - pointsUsed + pointsEarned })
-          .eq("email", fbUser.email);
+          .ilike("email", fbUser.email);
       }
 
       clearCart();
