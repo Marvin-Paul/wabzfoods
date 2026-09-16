@@ -1,20 +1,55 @@
 /**
  * Add authorized domains on Firebase project using service account.
- * Usage: node scripts/set-auth-domains.mjs [path-to-sa.json]
+ * Usage:
+ *   node scripts/set-auth-domains.mjs
+ *   node scripts/set-auth-domains.mjs [path-to-sa.json]
+ * Prefers argv path; else FIREBASE_SERVICE_ACCOUNT from .env.local; else downloads JSON.
+ * Never prints private_key. Requires Auth already initialized (Console Get started).
  */
 import fs from "fs";
+import path from "path";
 import { createSign } from "crypto";
+import { fileURLToPath } from "url";
 
-const saPath =
-  process.argv[2] || "d:\\downloads\\wabzfoods-d178b-firebase-adminsdk-fbsvc-b0b0c621ba.json";
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-let raw = fs.readFileSync(saPath, "utf8").trim();
-if (!raw.startsWith("{")) raw = "{" + raw;
-const sa = JSON.parse(raw);
+function loadSa() {
+  const argPath = process.argv[2];
+  if (argPath && fs.existsSync(argPath)) {
+    let raw = fs.readFileSync(argPath, "utf8").trim();
+    if (!raw.startsWith("{")) raw = "{" + raw;
+    return JSON.parse(raw);
+  }
+  const envPath = path.join(root, ".env.local");
+  if (fs.existsSync(envPath)) {
+    const text = fs.readFileSync(envPath, "utf8");
+    const line = text.split(/\r?\n/).find((l) => l.startsWith("FIREBASE_SERVICE_ACCOUNT="));
+    if (line) {
+      let raw = line.slice("FIREBASE_SERVICE_ACCOUNT=".length).trim();
+      if (
+        (raw.startsWith('"') && raw.endsWith('"')) ||
+        (raw.startsWith("'") && raw.endsWith("'"))
+      ) {
+        raw = raw.slice(1, -1);
+      }
+      const sa = JSON.parse(raw);
+      sa.private_key = String(sa.private_key).replace(/\\n/g, "\n");
+      return sa;
+    }
+  }
+  const fallback = "d:\\downloads\\wabzfoods-d178b-firebase-adminsdk-fbsvc-b0b0c621ba.json";
+  let raw = fs.readFileSync(fallback, "utf8").trim();
+  if (!raw.startsWith("{")) raw = "{" + raw;
+  return JSON.parse(raw);
+}
+
+const sa = loadSa();
 if (sa.project_id !== "wabzfoods-d178b") {
   console.error("WRONG_PROJECT", sa.project_id);
   process.exit(1);
 }
+console.log("sa_project", sa.project_id);
+console.log("sa_email", sa.client_email);
 
 const domainsWanted = [
   "localhost",
