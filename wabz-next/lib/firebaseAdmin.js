@@ -45,6 +45,14 @@ function loadServiceAccount() {
     throw new Error("FIREBASE_SERVICE_ACCOUNT is missing private_key or client_email");
   }
 
+  // Client + server must use the same Firebase project (wabzfoods-d178b).
+  const expected = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "wabzfoods-d178b";
+  if (parsed.project_id && parsed.project_id !== expected) {
+    throw new Error(
+      `FIREBASE_SERVICE_ACCOUNT project_id is "${parsed.project_id}" but app expects "${expected}". Download a new service account JSON from Firebase Console for ${expected}.`
+    );
+  }
+
   return parsed;
 }
 

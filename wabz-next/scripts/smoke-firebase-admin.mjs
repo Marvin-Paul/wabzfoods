@@ -43,7 +43,9 @@ if (typeof sa.private_key === "string" && sa.private_key.includes("\\n")) {
   console.log("normalized_escaped_newlines", false);
 }
 
-console.log("project_id_ok", sa.project_id === "wabzfoods");
+const expectedProject = get("NEXT_PUBLIC_FIREBASE_PROJECT_ID") || "wabzfoods-d178b";
+console.log("expected_project", expectedProject);
+console.log("project_id_ok", sa.project_id === expectedProject);
 console.log("pem_ok", String(sa.private_key || "").includes("BEGIN PRIVATE KEY"));
 
 let app;

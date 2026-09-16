@@ -85,6 +85,7 @@ export default function AdminPage() {
   const [orders, setOrders] = useState([]);
   const [ordersLoadError, setOrdersLoadError] = useState("");
   const [authChecked, setAuthChecked] = useState(false);
+  const [authError, setAuthError] = useState("");
   const [loading, setLoading] = useState(true);
   const nameMapRef = useRef({});
 
@@ -111,19 +112,26 @@ export default function AdminPage() {
       // After await, ignore stale callbacks (Strict Mode remount / sign-out).
       if (!active) return;
       let admin = false;
+      let sessionError = "";
       try {
         const session = await adminSession();
         admin = session?.isAdmin === true;
       } catch (err) {
-        console.error("Admin session check failed:", err?.message || err);
-        if (/sign in again/i.test(err?.message || "")) {
+        sessionError = err?.message || "Couldn't verify admin session.";
+        console.error("Admin session check failed:", sessionError);
+        if (/sign in again/i.test(sessionError)) {
           if (active) router.replace("/login?next=/admin&msg=signin");
           return;
         }
       }
       if (!active) return;
       if (admin) {
+        setAuthError("");
         setAuthChecked(true);
+      } else if (sessionError) {
+        // Keep the spinner from looping forever; don't silently bounce to "/"
+        // when the API is misconfigured (e.g. firebase-admin ESM crash → 500).
+        setAuthError(sessionError);
       } else {
         router.replace("/");
       }
@@ -371,6 +379,29 @@ export default function AdminPage() {
   const setSetting = (k, v) => setSettings((f) => ({ ...f, [k]: v }));
 
   if (!authChecked) {
+    if (authError) {
+      return (
+        <div className="min-h-screen bg-canvas flex items-center justify-center px-6">
+          <div className="max-w-md text-center space-y-3">
+            <AlertCircle size={22} className="mx-auto text-accent-tomato" />
+            <h1 className="text-lg font-medium text-ink">Admin sign-in blocked</h1>
+            <p className="text-sm text-ink-mute leading-relaxed">{authError}</p>
+            <p className="text-xs text-ink-faint leading-relaxed">
+              If this persists after a redeploy, confirm you are signed in as the bootstrap admin
+              Google account, then open /admin again.
+            </p>
+            <div className="flex items-center justify-center gap-3 pt-2">
+              <Link href="/login?next=/admin" className="text-sm text-emerald hover:underline">
+                Sign in again
+              </Link>
+              <Link href="/" className="text-sm text-ink-mute hover:text-ink">
+                Back to site
+              </Link>
+            </div>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="min-h-screen bg-canvas flex items-center justify-center">
         <Loader2 size={20} className="animate-spin text-ink-mute" />
