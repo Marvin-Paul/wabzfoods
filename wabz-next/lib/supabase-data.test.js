@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   mapFoodProduct,
+  mapVisibleFoodProducts,
   mapProduct,
   mapOrder,
   normalizeOrderStatus,
@@ -12,28 +13,28 @@ describe("mapFoodProduct", () => {
   it("maps a Supabase food_items row to the UI product model", () => {
     const row = {
       item_id: 3,
-      name: "Beef Luwombo",
-      description: "Tender beef in groundnut sauce",
-      price: 15000,
-      image_url: "/food/beef-luwombo.jpg",
+      name: "Double Burger Deal",
+      description: "Two juicy beef patties with cheddar and secret sauce",
+      price: 18000,
+      image_url: "/food/double-burger-deal.jpg",
       is_available: true,
       is_featured: true,
-      prep_time: "25-30 mins",
+      prep_time: "15-20 mins",
       calories: "~650 kcal",
-      categories: { category_code: "local" },
+      categories: { category_code: "fast" },
     };
 
     const product = mapFoodProduct(row);
 
     expect(product).toMatchObject({
       id: 3,
-      name: "Beef Luwombo",
-      price: 15000,
-      image_url: "/food/beef-luwombo.jpg",
-      category: "local",
+      name: "Double Burger Deal",
+      price: 18000,
+      image_url: "/food/double-burger-deal.jpg",
+      category: "fast",
       featured: true,
       available: true,
-      prep: "25-30 mins",
+      prep: "15-20 mins",
       kcal: "~650 kcal",
     });
   });
@@ -47,19 +48,19 @@ describe("mapFoodProduct", () => {
   it("normalizes legacy category slugs and dietary casing", () => {
     const product = mapFoodProduct({
       item_id: 2,
-      name: "Matooke",
-      price: 10000,
+      name: "Chips & Chicken",
+      price: 12000,
       dietary: ["Vegetarian", "Halal"],
-      categories: { category_code: "local-foods" },
+      categories: { category_code: "fast-foods" },
     });
-    expect(product.category).toBe("local");
+    expect(product.category).toBe("fast");
     expect(product.dietary).toEqual(["vegetarian", "halal"]);
   });
 
   it("coerces price to a number and defaults prep/kcal", () => {
     const product = mapFoodProduct({
       item_id: 1,
-      name: "Rolex",
+      name: "Plain Chips",
       price: "4000",
       categories: { category_code: "fast" },
     });
@@ -69,21 +70,31 @@ describe("mapFoodProduct", () => {
   });
 });
 
+describe("mapVisibleFoodProducts", () => {
+  it("skips retired category rows before they reach the UI", () => {
+    const products = mapVisibleFoodProducts([
+      { item_id: 1, name: "Retired item", price: 5000, categories: { category_code: "local" } },
+      { item_id: 2, name: "Burger", price: 8000, categories: { category_code: "fast" } },
+    ]);
+    expect(products.map((p) => p.name)).toEqual(["Burger"]);
+  });
+});
+
 describe("mapProduct", () => {
   it("maps a legacy menu_items row", () => {
     const product = mapProduct({
       item_id: 7,
-      name: "Matooke & Beef",
-      base_price: "10000",
-      image: "/food/matooke-and-beef.jpg",
-      category_code: "local",
+      name: "Chips & Chicken",
+      base_price: "12000",
+      image: "/food/chips-and-chicken.jpg",
+      category_code: "fast",
       badge: true,
     });
 
     expect(product).toMatchObject({
       id: 7,
-      price: 10000,
-      category: "local",
+      price: 12000,
+      category: "fast",
       featured: true,
       available: true,
     });
@@ -153,10 +164,10 @@ describe("mapOrder", () => {
           { item_id: "Rolex", quantity: 1, price: 5000, customizations: null },
         ],
       },
-      { "abc-123": "Beef Luwombo" }
+      { "abc-123": "Double Burger Deal" }
     );
 
-    expect(order.items[0].name).toBe("Beef Luwombo");
+    expect(order.items[0].name).toBe("Double Burger Deal");
     // Older rows stored the display name in item_id — those should still render.
     expect(order.items[1].name).toBe("Rolex");
   });

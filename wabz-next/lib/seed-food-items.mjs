@@ -4,6 +4,7 @@
  * Run: node lib/seed-food-items.js
  * Populates categories + food_items tables with all images
  * from assets/images/food/ (mirrored into public/food/).
+ * The retired Local Foods category is not seeded.
  * ═══════════════════════════════════════════════════════════ */
 
 import { createClient } from "@supabase/supabase-js";
@@ -27,121 +28,22 @@ const IMAGE_BASE = `${SUPABASE_URL}/storage/v1/object/public/Wabzfoods`;
 /* ── Category definitions ── */
 const CATEGORIES = [
   {
-    category_code: "local",
-    name: "Local Foods",
-    description: "Traditional Ugandan dishes made from fresh local ingredients.",
-    icon: "wheat",
-    sort_order: 1,
-  },
-  {
     category_code: "fast",
     name: "Fast Foods",
     description: "Burgers, fries, pizza, and other quick favourites.",
     icon: "pizza",
-    sort_order: 2,
+    sort_order: 1,
   },
   {
     category_code: "drinks",
     name: "Drinks",
     description: "Fresh juices, sodas, coffee, tea, and bottled beverages.",
     icon: "coffee",
-    sort_order: 3,
+    sort_order: 2,
   },
 ];
 
 /* ── Food items per category ── */
-const LOCAL_FOODS = [
-  {
-    name: "Beef Luwombo",
-    description:
-      "Tender beef slow-cooked in traditional groundnut sauce, steamed in banana leaves for that authentic Ugandan flavour.",
-    price: 15000,
-    image: "beef-luwombo.jpg",
-    featured: true,
-    prep: "25-30 mins",
-    kcal: "~650 kcal",
-  },
-  {
-    name: "Chicken Luwombo",
-    description:
-      "Succulent chicken luwombo — steamed in banana leaves with groundnut sauce, onions, and aromatic spices.",
-    price: 14000,
-    image: "chicken-luwombo.jpg",
-    featured: true,
-    prep: "25-30 mins",
-    kcal: "~600 kcal",
-  },
-  {
-    name: "Goat Meat & Rice",
-    description:
-      "Spiced grilled goat meat served with fluffy steamed rice and a side of fresh kachumbari salad.",
-    price: 13000,
-    image: "goat-meat-and-rice.jpg",
-    featured: false,
-    prep: "20-25 mins",
-    kcal: "~580 kcal",
-  },
-  {
-    name: "Matooke & Beef",
-    description:
-      "Steamed green bananas (matooke) paired with rich beef stew — a classic Ugandan comfort meal.",
-    price: 10000,
-    image: "matooke-and-beef.jpg",
-    featured: true,
-    prep: "20-25 mins",
-    kcal: "~550 kcal",
-  },
-  {
-    name: "Matooke & Fish",
-    description:
-      "Fresh steamed matooke served with grilled Nile perch in a light tomato and onion sauce.",
-    price: 12000,
-    image: "matooke-and-fish.jpg",
-    featured: false,
-    prep: "20-25 mins",
-    kcal: "~520 kcal",
-  },
-  {
-    name: "Matooke with Groundnuts",
-    description:
-      "Smooth steamed matooke generously coated in rich peanut groundnut sauce — pure comfort.",
-    price: 9000,
-    image: "matooke-with-groundnuts.jpg",
-    featured: true,
-    prep: "20-25 mins",
-    kcal: "~580 kcal",
-  },
-  {
-    name: "Pilao Beef",
-    description:
-      "Fragrant spiced rice pilao with tender beef chunks, caramelised onions, and authentic East African spices.",
-    price: 12000,
-    image: "pilao-beef.jpg",
-    featured: false,
-    prep: "20-25 mins",
-    kcal: "~600 kcal",
-  },
-  {
-    name: "Ugandan Kikomando",
-    description:
-      "The ultimate street-food combo — sliced chapati served with steamed beans and a side of fresh avocado.",
-    price: 5000,
-    image: "ugandan-kikomando.jpg",
-    featured: false,
-    prep: "10-15 mins",
-    kcal: "~400 kcal",
-  },
-  {
-    name: "Local Food Mega Combo",
-    description:
-      "The full Ugandan experience: matooke, luwombo, groundnut sauce, rice, beef, and vegetables — feeds 2-3 people.",
-    price: 35000,
-    image: "ugandan-local-food-mega-combo.jpg",
-    featured: true,
-    prep: "30-40 mins",
-    kcal: "~900 kcal",
-  },
-];
 
 const FAST_FOODS = [
   {
@@ -393,30 +295,7 @@ async function seed() {
   const catMap = {};
   for (const c of cats) catMap[c.category_code] = c.category_id;
 
-  // 3. Insert local foods
-  console.log("  • Inserting local foods...");
-  const localRows = LOCAL_FOODS.map((f) => ({
-    name: f.name,
-    description: f.description,
-    price: f.price,
-    image_url: `${IMAGE_BASE}/${f.image}`,
-    category_id: catMap["local"],
-    is_available: true,
-    is_featured: f.featured,
-    prep_time: f.prep,
-    calories: f.kcal,
-  }));
-  const { data: localIns, error: localErr } = await supabase
-    .from("food_items")
-    .insert(localRows)
-    .select();
-  if (localErr) {
-    console.error("    ❌ Local foods error:", localErr.message);
-    process.exit(1);
-  }
-  console.log(`    ✅ Inserted ${localIns.length} local food items`);
-
-  // 4. Insert fast foods
+  // 3. Insert fast foods
   console.log("  • Inserting fast foods...");
   const fastRows = FAST_FOODS.map((f) => ({
     name: f.name,
@@ -439,7 +318,7 @@ async function seed() {
   }
   console.log(`    ✅ Inserted ${fastIns.length} fast food items`);
 
-  // 5. Insert drinks
+  // 4. Insert drinks
   console.log("  • Inserting drinks...");
   const drinkRows = DRINKS.map((f) => ({
     name: f.name,
@@ -462,8 +341,8 @@ async function seed() {
   }
   console.log(`    ✅ Inserted ${drinkIns.length} drink items`);
 
-  // 6. Summary
-  const total = localIns.length + fastIns.length + drinkIns.length;
+  // 5. Summary
+  const total = fastIns.length + drinkIns.length;
   console.log(`\n🎉  Done! ${total} food items seeded across ${cats.length} categories.\n`);
 }
 

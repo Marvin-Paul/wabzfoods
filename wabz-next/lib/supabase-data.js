@@ -52,14 +52,14 @@ export const MOCK_REVIEWS = [
     id: "r1",
     author: "Sarah N.",
     rating: 5,
-    text: "The Ugandan Rolex from Wabz Foods is absolutely incredible! Tastes just like home. Delivery is always on time and the food arrives hot.",
+    text: "The Chicken & Chips from Wabz Foods is absolutely incredible! Crispy, hot, and delivered right on time. I'm hooked.",
     date: "2026-03-10T18:30:00Z",
   },
   {
     id: "r2",
     author: "James M.",
     rating: 5,
-    text: "I order from Wabz at least twice a week. The menu variety is fantastic — from local dishes to fast food, they have it all. Highly recommended!",
+    text: "I order from Wabz at least twice a week. The menu variety is fantastic — from burgers to pizza, they have it all. Highly recommended!",
     date: "2026-03-12T12:00:00Z",
   },
   {
@@ -68,13 +68,6 @@ export const MOCK_REVIEWS = [
     rating: 4,
     text: "Great online ordering experience. The tracking feature lets me know exactly when my food will arrive. The chicken and chips are a must-try!",
     date: "2026-03-15T09:45:00Z",
-  },
-  {
-    id: "r4",
-    author: "Peter K.",
-    rating: 5,
-    text: "Best Katogo in Kampala! The groundnut sauce is rich and authentic. My go-to breakfast place.",
-    date: "2026-03-18T07:20:00Z",
   },
   {
     id: "r5",
@@ -90,7 +83,6 @@ function mapCategory(code) {
   const raw = String(code || "")
     .trim()
     .toLowerCase();
-  if (raw === "local" || raw.startsWith("local")) return "local";
   if (raw === "drinks" || raw.startsWith("drink")) return "drinks";
   return "fast";
 }
@@ -103,8 +95,6 @@ function mapSubcategory(code) {
       return "sides";
     case "dinner":
       return "grilled";
-    case "local":
-      return "local";
     case "junk":
       return "fried";
     case "drinks":
@@ -115,7 +105,6 @@ function mapSubcategory(code) {
 }
 
 function defaultPrep(code) {
-  if (code === "local") return "20-25 mins";
   if (code === "breakfast") return "10-15 mins";
   if (code === "drinks") return "5 mins";
   return "15-20 mins";
@@ -123,7 +112,6 @@ function defaultPrep(code) {
 
 function defaultKcal(code) {
   if (code === "drinks") return "~180 kcal";
-  if (code === "local") return "~580 kcal";
   if (code === "breakfast") return "~350 kcal";
   return "~450 kcal";
 }
@@ -153,6 +141,17 @@ export function mapFoodProduct(item) {
       : [],
     spice_level: item.spice_level || "",
   };
+}
+
+/**
+ * Map menu rows for display, skipping the retired Local Foods category.
+ * Keeps stale local items from the database out of the site until the
+ * Supabase cleanup script (supabase/remove-local-foods.sql) is run.
+ */
+export function mapVisibleFoodProducts(rows = []) {
+  return rows
+    .filter((row) => row?.categories?.category_code !== "local")
+    .map(mapFoodProduct);
 }
 
 /**
@@ -248,87 +247,6 @@ export function mapOrder(o, itemNames) {
 
 /* ── Mock food products (used as fallback when Supabase is unreachable) ── */
 export const MOCK_FOOD_PRODUCTS = [
-  // ── Local Foods ──
-  {
-    id: 1001,
-    name: "Rolex",
-    description:
-      "Ugandan street-food classic — chapati rolled with eggs, vegetables, and a hint of chilli.",
-    price: 5000,
-    image_url: "https://images.unsplash.com/photo-1626200419199-391ae4be7a41?w=600&q=80",
-    category: "local",
-    subcategory: "local",
-    featured: true,
-    available: true,
-    prep: "10-15 mins",
-    kcal: "~520 kcal",
-    dietary: ["halal"],
-    spice_level: "medium",
-  },
-  {
-    id: 1002,
-    name: "Matooke with Groundnut Sauce",
-    description:
-      "Steamed green bananas served with rich, creamy groundnut sauce and a side of posho.",
-    price: 12000,
-    image_url: "https://images.unsplash.com/photo-1604329760661-e71dc83f8f26?w=600&q=80",
-    category: "local",
-    subcategory: "local",
-    featured: true,
-    available: true,
-    prep: "20-25 mins",
-    kcal: "~620 kcal",
-    dietary: ["vegetarian", "halal"],
-    spice_level: "mild",
-  },
-  {
-    id: 1003,
-    name: "Luwombo",
-    description:
-      "Tender chicken steamed in banana leaves with a savoury peanut sauce — a Buganda royal dish.",
-    price: 15000,
-    image_url: "https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=600&q=80",
-    category: "local",
-    subcategory: "local",
-    featured: false,
-    available: true,
-    prep: "25-30 mins",
-    kcal: "~580 kcal",
-    dietary: ["halal"],
-    spice_level: "mild",
-  },
-  {
-    id: 1004,
-    name: "Katogo",
-    description:
-      "Hearty Ugandan breakfast stew — beans and green bananas simmered in a rich tomato base.",
-    price: 8000,
-    image_url: "https://images.unsplash.com/photo-1547592180-85f173990554?w=600&q=80",
-    category: "local",
-    subcategory: "local",
-    featured: false,
-    available: true,
-    prep: "15-20 mins",
-    kcal: "~480 kcal",
-    dietary: ["vegetarian", "halal"],
-    spice_level: "mild",
-  },
-  {
-    id: 1005,
-    name: "Posho with Beans",
-    description:
-      "Smooth maize flour posho served with seasoned red beans — simple, filling, and comforting.",
-    price: 6000,
-    image_url: "https://images.unsplash.com/photo-1512058564366-18510be2db19?w=600&q=80",
-    category: "local",
-    subcategory: "local",
-    featured: false,
-    available: true,
-    prep: "15-20 mins",
-    kcal: "~450 kcal",
-    dietary: ["vegetarian", "halal"],
-    spice_level: "mild",
-  },
   // ── Fast Foods ──
   {
     id: 2001,

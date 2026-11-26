@@ -7,7 +7,7 @@ import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "@/lib/firebaseClient";
 import { ensureAdminBootstrap } from "@/lib/ensureAdminBootstrap";
 import { adminRead, adminSession, adminWrite } from "@/lib/adminApi";
-import { DEFAULT_SETTINGS, mapFoodProduct, mapOrder } from "@/lib/supabase-data";
+import { DEFAULT_SETTINGS, mapVisibleFoodProducts, mapOrder } from "@/lib/supabase-data";
 import AdminMenu from "@/components/AdminMenu";
 import AdminDashboard from "@/components/AdminDashboard";
 import MenuManagement from "@/components/MenuManagement/MenuManagement";
@@ -203,7 +203,7 @@ export default function AdminPage() {
           select: "*, categories!inner(category_code)",
           order: { column: "item_id", ascending: true },
         });
-        if (!cancelled) setProducts((data || []).map(mapFoodProduct));
+        if (!cancelled) setProducts(mapVisibleFoodProducts(data || []));
       } catch (err) {
         console.error("Admin products fetch failed:", err);
         // Fallback without inner join if the category relationship is missing.
@@ -212,7 +212,7 @@ export default function AdminPage() {
             select: "*",
             order: { column: "item_id", ascending: true },
           });
-          if (!cancelled) setProducts((data || []).map(mapFoodProduct));
+          if (!cancelled) setProducts(mapVisibleFoodProducts(data || []));
         } catch (err2) {
           console.error("Admin products fallback failed:", err2);
         }

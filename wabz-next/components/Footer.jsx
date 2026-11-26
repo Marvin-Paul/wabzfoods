@@ -93,11 +93,11 @@ export default function Footer() {
             <p className="mt-3 text-sm text-parchment/60 max-w-xs leading-relaxed">
               From{" "}
               <span className="font-medium" style={{ color: hexWithOpacity(accentSecondary, 0.8) }}>
-                Ugandan classics
+                fast-food favourites
               </span>{" "}
               to{" "}
               <span className="font-medium" style={{ color: hexWithOpacity(accent, 0.8) }}>
-                fast-food favourites
+                refreshing drinks
               </span>{" "}
               — <span className="font-medium text-emerald-400/70">order online</span>, pay securely,
               and <span className="font-medium text-sky-400/70">track your meal</span> in real time.
@@ -144,17 +144,6 @@ export default function Footer() {
                   onMouseLeave={(e) => (e.currentTarget.style.color = "inherit")}
                 >
                   All Dishes
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/local"
-                  className="transition-colors duration-300"
-                  style={{ color: "inherit" }}
-                  onMouseEnter={(e) => (e.currentTarget.style.color = accentSecondary)}
-                  onMouseLeave={(e) => (e.currentTarget.style.color = "inherit")}
-                >
-                  Local Foods
                 </Link>
               </li>
               <li>

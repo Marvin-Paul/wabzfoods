@@ -6,7 +6,7 @@ import { X } from "lucide-react";
 const EMPTY = {
   name: "",
   description: "",
-  category: "local",
+  category: "fast",
   price: "",
   image_url: "",
   available: true,
@@ -87,7 +87,6 @@ export default function ProductForm({ product, onClose }) {
                 onChange={(e) => set("category", e.target.value)}
                 className="mt-1 w-full px-3 py-2.5 bg-card border border-carbon/15 rounded-lg focus:outline-none focus:border-persimmon"
               >
-                <option value="local">Local</option>
                 <option value="fast">Fast Food</option>
               </select>
             </div>

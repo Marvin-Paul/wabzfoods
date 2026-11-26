@@ -2,62 +2,12 @@
 
 import React, { useEffect, useState } from "react";
 import { adminRead, adminWrite } from "@/lib/adminApi";
-import { mapFoodProduct } from "@/lib/supabase-data";
+import { mapVisibleFoodProducts } from "@/lib/supabase-data";
 import { Image } from "@/components/ui/image";
 import { useToast } from "@/components/ui/use-toast";
 import ProductForm from "./ProductForm";
 
 const FALLBACK_PRODUCTS = [
-  {
-    id: 101,
-    name: "Matooke",
-    description: "Steamed green bananas served with rich groundnut sauce and beef stew.",
-    category: "local",
-    price: 10000,
-    image_url: "/food/matooke-and-beef.jpg",
-    available: true,
-    featured: true,
-  },
-  {
-    id: 102,
-    name: "Luwombo",
-    description: "Traditional steamed groundnut stew with chicken, cooked in banana leaves.",
-    category: "local",
-    price: 15000,
-    image_url: "/food/chicken-luwombo.jpg",
-    available: true,
-    featured: false,
-  },
-  {
-    id: 103,
-    name: "Posho & Beef",
-    description: "Creamy maize meal served with a generous portion of beef stew.",
-    category: "local",
-    price: 8000,
-    image_url: "",
-    available: true,
-    featured: false,
-  },
-  {
-    id: 104,
-    name: "Rolex",
-    description: "Ugandan classic — eggs rolled with chapati, onions, tomatoes, and cabbage.",
-    category: "local",
-    price: 5000,
-    image_url: "/food/ugandan-rolex.jpg",
-    available: true,
-    featured: true,
-  },
-  {
-    id: 105,
-    name: "Groundnut Sauce",
-    description: "Rich peanut-butter based sauce, served with rice, posho or matooke.",
-    category: "local",
-    price: 6000,
-    image_url: "/food/matooke-with-groundnuts.jpg",
-    available: false,
-    featured: false,
-  },
   {
     id: 106,
     name: "Chicken Burger",
@@ -194,7 +144,9 @@ export default function AdminMenu() {
         order: { column: "item_id", ascending: true },
       });
       if (data) {
-        setProducts(data.map((item) => ({ ...mapFoodProduct(item), _fallback: false })));
+        setProducts(
+          mapVisibleFoodProducts(data || []).map((item) => ({ ...item, _fallback: false }))
+        );
       } else {
         setProducts([]);
       }
@@ -306,8 +258,6 @@ export default function AdminMenu() {
 
   const categoryLabel = (cat) => {
     switch (cat) {
-      case "local":
-        return "Local";
       case "fast":
         return "Fast";
       case "drinks":
@@ -319,8 +269,6 @@ export default function AdminMenu() {
 
   const categoryBadge = (cat) => {
     switch (cat) {
-      case "local":
-        return "bg-amber-50 text-amber-800 border-amber-200";
       case "fast":
         return "bg-red-50 text-red-800 border-red-200";
       case "drinks":
@@ -383,7 +331,6 @@ export default function AdminMenu() {
             className="px-3 py-2 bg-canvas border border-hairline-strong rounded-sm text-sm text-ink focus:outline-none focus:border-emerald focus:ring-1 focus:ring-emerald/20 transition-all appearance-none cursor-pointer"
           >
             <option value="all">All Categories</option>
-            <option value="local">Local Foods</option>
             <option value="fast">Fast Foods</option>
             <option value="drinks">Drinks</option>
           </select>

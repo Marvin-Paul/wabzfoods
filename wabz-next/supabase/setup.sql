@@ -492,9 +492,7 @@ begin
   for f in
     select item_id, name from public.food_items
   loop
-    if      f.name ilike '%matooke%groundnut%'  then
-      update public.food_items set dietary = array['vegetarian'], spice_level = 'mild' where item_id = f.item_id;
-    elsif   f.name ilike '%chapati%' or f.name ilike '%rolex%' or f.name ilike '%chips%' or f.name ilike '%fries%' then
+    if      f.name ilike '%chapati%' or f.name ilike '%rolex%' or f.name ilike '%chips%' or f.name ilike '%fries%' then
       update public.food_items set dietary = array['vegetarian'], spice_level = 'mild' where item_id = f.item_id;
     elsif   f.name ilike '%cocacola%' or f.name ilike '%cola%' or f.name ilike '%soda%' or f.name ilike '%water%' then
       update public.food_items set dietary = array['vegan'], spice_level = 'mild' where item_id = f.item_id;

@@ -58,7 +58,7 @@ export default function AdminMenu() {
               <div className="relative aspect-[16/9]">
                 <Image src={p.image_url} alt={p.name} fittingType="fill" className="w-full h-full" />
                 <span className="absolute top-2 left-2 text-[10px] uppercase tracking-wider bg-parchment/90 px-2 py-0.5 rounded">
-                  {p.category === "local" ? "Local" : "Fast"}
+                  Fast
                 </span>
                 {!p.available && (
                   <div className="absolute inset-0 bg-carbon/60 flex items-center justify-center">
