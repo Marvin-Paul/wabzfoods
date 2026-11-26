@@ -10,7 +10,6 @@ const HERO_IMG =
 
 const FILTERS = [
   { key: "all", label: "All" },
-  { key: "local", label: "Local Foods" },
   { key: "fast", label: "Fast Foods" },
 ];
 
@@ -46,12 +45,12 @@ export default function Home() {
         </div>
         <div className="absolute inset-0 bg-gradient-to-r from-carbon via-carbon/80 to-transparent" />
         <div className="relative max-w-7xl mx-auto px-5 md:px-8 py-24 md:py-36">
-          <p className="text-xs uppercase tracking-[0.3em] text-persimmon mb-5">Local · Fast · Crafted Fresh</p>
+          <p className="text-xs uppercase tracking-[0.3em] text-persimmon mb-5">Fast · Crafted Fresh</p>
           <h1 className="font-display text-5xl md:text-7xl font-light leading-[0.95] max-w-2xl text-balance">
-            Taste home. Taste the world. Delivered.
+            Taste the world. Taste the difference. Delivered.
           </h1>
           <p className="mt-6 text-base md:text-lg text-parchment/75 max-w-md">
-            From Ugandan classics to fast-food favourites — order online, pay securely, and track your meal in real time.
+            From juicy burgers to ice-cold sodas — order online, pay securely, and track your meal in real time.
           </p>
           <a
             href="#menu"

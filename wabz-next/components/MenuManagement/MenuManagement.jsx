@@ -13,67 +13,11 @@ import DeleteDialog from "./DeleteDialog";
 
 // ── Fallback sample data (used when Supabase tables are empty) ──
 const FALLBACK_CATEGORIES = [
-  { id: "cat-local", name: "Local Foods", slug: "local-foods", itemCount: 5 },
   { id: "cat-fast", name: "Fast Foods", slug: "fast-foods", itemCount: 5 },
   { id: "cat-drinks", name: "Drinks", slug: "drinks", itemCount: 5 },
 ];
 
 const FALLBACK_FOOD_ITEMS = [
-  {
-    id: "f1",
-    name: "Matooke",
-    description: "Steamed green bananas served with rich groundnut sauce and beef stew.",
-    price: 10000,
-    image: "",
-    categoryId: "cat-local",
-    available: true,
-    featured: true,
-    createdAt: "2026-01-15",
-  },
-  {
-    id: "f2",
-    name: "Luwombo",
-    description: "Traditional steamed groundnut stew with chicken, cooked in banana leaves.",
-    price: 15000,
-    image: "",
-    categoryId: "cat-local",
-    available: true,
-    featured: true,
-    createdAt: "2026-01-20",
-  },
-  {
-    id: "f3",
-    name: "Posho & Beef",
-    description: "Smooth maize posho served with slow-cooked beef stew and vegetables.",
-    price: 8000,
-    image: "",
-    categoryId: "cat-local",
-    available: true,
-    featured: false,
-    createdAt: "2026-02-01",
-  },
-  {
-    id: "f4",
-    name: "Rolex",
-    description: "The iconic Kampala street food — eggs & vegetables rolled in a fresh chapati.",
-    price: 4000,
-    image: "",
-    categoryId: "cat-local",
-    available: true,
-    featured: true,
-    createdAt: "2026-02-10",
-  },
-  {
-    id: "f5",
-    name: "Groundnut Sauce",
-    description: "Rich peanut-butter based sauce, served with rice, posho or matooke.",
-    price: 6000,
-    image: "",
-    categoryId: "cat-local",
-    available: false,
-    featured: false,
-    createdAt: "2026-02-15",
-  },
   {
     id: "f6",
     name: "Chicken Burger",
@@ -233,6 +177,20 @@ function foodFromSupabase(row, catMap) {
   };
 }
 
+/* The Local Foods category is retired — hide it in live and cached data. */
+function withoutLocalCategory(cats, items) {
+  const isLocal = (c) =>
+    c?.category_code === "local" ||
+    c?.slug === "local-foods" ||
+    String(c?.id ?? c?.category_id) === "cat-local";
+
+  const removedIds = new Set(cats.filter(isLocal).map((c) => String(c.category_id ?? c.id)));
+  return {
+    categories: cats.filter((c) => !isLocal(c)),
+    items: items.filter((i) => !removedIds.has(String(i.categoryId ?? i.category_id))),
+  };
+}
+
 export default function MenuManagement() {
   const { toast } = useToast();
 
@@ -262,10 +220,14 @@ export default function MenuManagement() {
         if (catErr || !supCats || supCats.length === 0) {
           // Fallback: localStorage → sample data
           const stored = localStorage.getItem("mm-categories");
-          const cats = stored ? JSON.parse(stored) : FALLBACK_CATEGORIES;
-          const items = localStorage.getItem("mm-foodItems")
-            ? JSON.parse(localStorage.getItem("mm-foodItems"))
-            : FALLBACK_FOOD_ITEMS;
+          const visible = withoutLocalCategory(
+            stored ? JSON.parse(stored) : FALLBACK_CATEGORIES,
+            localStorage.getItem("mm-foodItems")
+              ? JSON.parse(localStorage.getItem("mm-foodItems"))
+              : FALLBACK_FOOD_ITEMS
+          );
+          const cats = visible.categories;
+          const items = visible.items;
           if (!cancelled) {
             setCategories(cats);
             setFoodItems(items);
@@ -287,24 +249,29 @@ export default function MenuManagement() {
           .select("*")
           .order("item_id", { ascending: true });
 
+        const visible = withoutLocalCategory(supCats, supItems || []);
         const items =
-          supItems && supItems.length > 0
-            ? supItems.map((r) => foodFromSupabase(r, catMap))
+          visible.items.length > 0
+            ? visible.items.map((r) => foodFromSupabase(r, catMap))
             : FALLBACK_FOOD_ITEMS;
 
         if (!cancelled) {
-          setCategories(supCats.map(catFromSupabase));
+          setCategories(visible.categories.map(catFromSupabase));
           setFoodItems(items);
-          setUsingFallback(!supItems || supItems.length === 0);
+          setUsingFallback(visible.items.length === 0);
           setLoading(false);
         }
       } catch (err) {
         // Network error or tables don't exist — use fallback
         const stored = localStorage.getItem("mm-categories");
-        const cats = stored ? JSON.parse(stored) : FALLBACK_CATEGORIES;
-        const items = localStorage.getItem("mm-foodItems")
-          ? JSON.parse(localStorage.getItem("mm-foodItems"))
-          : FALLBACK_FOOD_ITEMS;
+        const visible = withoutLocalCategory(
+          stored ? JSON.parse(stored) : FALLBACK_CATEGORIES,
+          localStorage.getItem("mm-foodItems")
+            ? JSON.parse(localStorage.getItem("mm-foodItems"))
+            : FALLBACK_FOOD_ITEMS
+        );
+        const cats = visible.categories;
+        const items = visible.items;
         if (!cancelled) {
           setCategories(cats);
           setFoodItems(items);

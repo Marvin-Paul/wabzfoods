@@ -98,8 +98,8 @@ export default function AuthLayout({ icon: Icon, title, subtitle, footer, childr
         {/* Brand tagline */}
         <AnimatedWrapper delay={300}>
           <p className="text-center text-[11px] text-stone-400 mt-10">
-            From <span className="text-stone-600 font-medium">Ugandan classics</span> to{" "}
-            <span className="text-stone-600 font-medium">fast-food favourites</span>
+            From <span className="text-stone-600 font-medium">fast-food favourites</span> to{" "}
+            <span className="text-stone-600 font-medium">refreshing drinks</span>
           </p>
         </AnimatedWrapper>
       </div>

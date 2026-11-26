@@ -277,7 +277,7 @@ export default function MediaPicker({ value, onChange }) {
 
             <p className="mt-2 text-[10px] text-ink-faint">
               Paste an external image URL or a local path like{" "}
-              <code className="px-1 py-0.5 rounded bg-ink/5 font-mono">/food/beef-luwombo.jpg</code>
+              <code className="px-1 py-0.5 rounded bg-ink/5 font-mono">/food/chips-and-chicken.jpg</code>
             </p>
           </div>
         )}

@@ -47,17 +47,15 @@ function useTilt(maxTilt = 5) {
 
 /* ── Rich empty-state content cards ── */
 const POPULAR_SEARCHES = [
-  "Rolex",
   "Chicken",
-  "Matooke",
   "Burger",
   "Pizza",
-  "Luwombo",
   "Chips",
   "Samosa",
+  "Rolex",
 ];
 
-const EMPTY_CAT_KEYS = { "Local Foods": "local", "Fast Foods": "fast" };
+const EMPTY_CAT_KEYS = { "Fast Foods": "fast" };
 
 function EmptyStateContent({ query, filter, onClear, onBrowse, onSearch }) {
   return (
@@ -111,7 +109,7 @@ function EmptyStateContent({ query, filter, onClear, onBrowse, onSearch }) {
       )}
 
       {/* Category browse cards — reuse FEATURED_CATEGORIES data */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-6 max-w-4xl mx-auto mb-14">
+      <div className="grid grid-cols-1 gap-5 md:gap-6 max-w-lg mx-auto mb-14">
         {FEATURED_CATEGORIES.map((cat) => {
           const Icon = cat.icon;
           const catKey = EMPTY_CAT_KEYS[cat.title];
@@ -205,7 +203,7 @@ function EmptyStateContent({ query, filter, onClear, onBrowse, onSearch }) {
 }
 
 import { supabase } from "@/lib/supabaseClient";
-import { mapFoodProduct, DEFAULT_SETTINGS } from "@/lib/supabase-data";
+import { mapVisibleFoodProducts, DEFAULT_SETTINGS } from "@/lib/supabase-data";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "@/lib/firebaseClient";
 import { Image } from "@/components/ui/image";
@@ -217,7 +215,6 @@ import {
   Flame,
   ArrowDown,
   Pizza,
-  Soup,
   UtensilsCrossed,
   X,
   ShoppingBag,
@@ -240,7 +237,6 @@ const HERO_IMG =
 
 const CATEGORIES = [
   { key: "all", label: "All", icon: UtensilsCrossed },
-  { key: "local", label: "Local Foods", icon: Soup },
   { key: "fast", label: "Fast Foods", icon: Pizza },
 ];
 
@@ -248,7 +244,7 @@ const HOW_IT_WORKS = [
   {
     icon: ShoppingBag,
     title: "Choose Your Meal",
-    desc: "Browse our menu of Ugandan classics and fast-food favourites. Pick what you're craving and add it to your cart.",
+    desc: "Browse our menu of fast-food favourites and refreshing drinks. Pick what you're craving and add it to your cart.",
     color: "text-persimmon",
     bg: "bg-persimmon/10",
   },
@@ -281,7 +277,7 @@ const TESTIMONIALS = [
     role: "Regular Customer",
     initials: "SN",
     quote:
-      "The Ugandan Rolex from Wabz Foods is absolutely incredible! Tastes just like home. Delivery is always on time and the food arrives hot.",
+      "The Chicken & Chips from Wabz Foods is absolutely incredible! Crispy, hot, and delivered right on time. I'm hooked.",
     rating: 5,
   },
   {
@@ -289,7 +285,7 @@ const TESTIMONIALS = [
     role: "Verified Buyer",
     initials: "JM",
     quote:
-      "I order from Wabz at least twice a week. The menu variety is fantastic — from local dishes to fast food, they have it all. Highly recommended!",
+      "I order from Wabz at least twice a week. The menu variety is fantastic — from burgers to pizza, they have it all. Highly recommended!",
     rating: 5,
   },
   {
@@ -303,16 +299,6 @@ const TESTIMONIALS = [
 ];
 
 const FEATURED_CATEGORIES = [
-  {
-    title: "Local Foods",
-    tag: "Taste of Uganda",
-    description:
-      "From matooke to luwombo, enjoy authentic Ugandan dishes prepared by expert chefs using traditional recipes passed down through generations.",
-    icon: Soup,
-    color: "bg-amber-50 text-amber-800 border-amber-200",
-    gradient: "from-amber-50 to-orange-50",
-    image: "https://images.unsplash.com/photo-1559847844-5315695dadae?w=600&q=80",
-  },
   {
     title: "Fast Foods",
     tag: "Quick & Delicious",
@@ -363,23 +349,47 @@ function TiltCard({ children, tilt = 5 }) {
   );
 }
 
+/* ── Browse link for a menu group ── */
+function CategoryBrowseLink({ category }) {
+  const target =
+    category === "drinks"
+      ? {
+          href: "/drinks",
+          label: "Browse Drinks",
+          icon: CupSoda,
+          className:
+            "bg-sky-50 text-sky-800 border-sky-200 hover:bg-sky-100 hover:border-sky-300",
+        }
+      : {
+          href: "/fast",
+          label: "Browse Fast Foods",
+          icon: Pizza,
+          className:
+            "bg-red-50 text-red-800 border-red-200 hover:bg-red-100 hover:border-red-300",
+        };
+  const Icon = target.icon;
+
+  return (
+    <Link
+      href={target.href}
+      className={`group inline-flex items-center gap-2.5 px-6 py-3 rounded-xl border text-sm font-semibold transition-all duration-300 shadow-sm ${target.className}`}
+    >
+      <Icon size={16} />
+      {target.label}
+      <ArrowRight
+        size={14}
+        className="transition-transform duration-300 group-hover:translate-x-1"
+      />
+    </Link>
+  );
+}
+
 /* ── MenuItemCard with category badge (reused in curated + grouped sections) ── */
 function MenuItemCardWrapper({ product, onAdd, tilt = false, activeFilter = "all" }) {
   const hideBadge = activeFilter !== "all" && activeFilter === product.category;
 
   const badge =
-    product.category === "local" ? (
-      <span
-        className={`absolute top-3 left-3 z-10 inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.15em] px-2 py-1 rounded-full shadow-sm transition-all duration-500 ease-out ${
-          hideBadge
-            ? "opacity-0 scale-75 pointer-events-none"
-            : "opacity-100 scale-100 group-hover:scale-110 group-hover:shadow-md bg-amber-50 text-amber-800 border border-amber-200"
-        }`}
-      >
-        <Soup size={10} className={hideBadge ? "opacity-0" : ""} />
-        Local
-      </span>
-    ) : product.category === "fast" ? (
+    product.category === "fast" ? (
       <span
         className={`absolute top-3 left-3 z-10 inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.15em] px-2 py-1 rounded-full shadow-sm transition-all duration-500 ease-out ${
           hideBadge
@@ -473,7 +483,7 @@ export default function Home() {
         .select("*, categories!inner(category_code)")
         .eq("is_available", true)
         .order("item_id", { ascending: true })
-        .then(({ data }) => (data || []).map(mapFoodProduct)),
+        .then(({ data }) => mapVisibleFoodProducts(data || [])),
       Promise.resolve(DEFAULT_SETTINGS),
     ])
       .then(([products, settings]) => {
@@ -498,19 +508,14 @@ export default function Home() {
     return map;
   }, [products, filter, query, dietFilter, spiceFilter]);
 
-  /* ── Curated picks: 2 featured local + 2 featured fast ── */
-  const curatedCards = useMemo(() => {
-    const local = products.filter(
-      (p) => p.category === "local" && p.featured && p.available !== false
-    );
-    const fast = products.filter(
-      (p) => p.category === "fast" && p.featured && p.available !== false
-    );
-    const result = [];
-    local.slice(0, 2).forEach((p) => result.push(p));
-    fast.slice(0, 2).forEach((p) => result.push(p));
-    return result;
-  }, [products]);
+  /* ── Curated picks: 4 featured fast-food dishes ── */
+  const curatedCards = useMemo(
+    () =>
+      products
+        .filter((p) => p.category === "fast" && p.featured && p.available !== false)
+        .slice(0, 4),
+    [products]
+  );
 
   const onAdd = useCallback(
     (p) => {
@@ -592,13 +597,13 @@ export default function Home() {
           )}
           <div className="inline-flex items-center gap-2 bg-persimmon/15 text-persimmon text-[10px] font-semibold uppercase tracking-[0.2em] px-4 py-2 rounded-full border border-persimmon/20 mb-6 backdrop-blur-sm">
             <Flame size={12} />
-            {settings?.name || "Wabz Foods"} &middot; Local &middot; Fast &middot; Crafted Fresh
+            {settings?.name || "Wabz Foods"} &middot; Fast &middot; Crafted Fresh
           </div>
 
           <h1 className="font-display text-5xl sm:text-6xl md:text-7xl lg:text-8xl font-light leading-[0.92] tracking-tight max-w-3xl text-balance">
-            Taste home.
+            Taste the world.
             <br />
-            <span className="text-persimmon">Taste the world.</span>
+            <span className="text-persimmon">Taste the difference.</span>
             <br />
             <span
               className="bg-gradient-to-r from-persimmon via-amber-300 to-amber-400 bg-clip-text text-transparent animate-shimmer"
@@ -609,8 +614,8 @@ export default function Home() {
           </h1>
 
           <p className="mt-6 text-base md:text-lg text-stone-300/80 max-w-lg leading-relaxed">
-            From Ugandan classics to fast-food favourites — order online, pay securely, and track
-            your meal in real time.
+            From juicy burgers to ice-cold sodas — order online, pay securely, and track your meal
+            in real time.
           </p>
 
           <div className="flex flex-wrap items-center gap-4 mt-10">
@@ -750,7 +755,7 @@ export default function Home() {
       </section>
 
       {/* ════════════════════════════════════════════════
-          CURATED PICKS — 2 featured local + 2 featured fast
+          CURATED PICKS — 4 featured fast-food dishes
       ════════════════════════════════════════════════ */}
       {curatedCards.length > 0 && !loading && (
         <section className="max-w-7xl mx-auto px-5 md:px-8 pt-24 md:pt-32">
@@ -765,7 +770,7 @@ export default function Home() {
                     Chef&apos;s Picks
                   </h3>
                   <p className="text-xs text-stone-400 mt-0.5">
-                    Our most-loved dishes from both menus, handpicked for you
+                    Our most-loved dishes, handpicked for you
                   </p>
                 </div>
                 <div className="flex-1 h-px bg-stone-100 ml-4" />
@@ -942,9 +947,7 @@ export default function Home() {
               setDietFilter("");
               setSpiceFilter("");
             }}
-            onBrowse={(cat) => {
-              router.push(cat === "local" ? "/local" : "/fast");
-            }}
+            onBrowse={() => router.push("/fast")}
             onSearch={(term) => setQuery(term)}
           />
         ) : (
@@ -953,7 +956,7 @@ export default function Home() {
               <AnimatedSection key={category}>
                 <div className="flex items-center gap-4 mb-8">
                   <div className="w-10 h-10 rounded-xl bg-stone-100 flex items-center justify-center flex-shrink-0">
-                    <Soup size={16} className="text-stone-500" />
+                    <UtensilsCrossed size={16} className="text-stone-500" />
                   </div>
                   <div>
                     <h3 className="font-display text-2xl md:text-3xl font-light text-stone-900">
@@ -980,31 +983,7 @@ export default function Home() {
                     animation: `fade-up 0.6s cubic-bezier(0.16,1,0.3,1) 400ms forwards`,
                   }}
                 >
-                  {category === "local" ? (
-                    <Link
-                      href="/local"
-                      className="group inline-flex items-center gap-2.5 px-6 py-3 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 text-sm font-semibold hover:bg-amber-100 hover:border-amber-300 transition-all duration-300 shadow-sm"
-                    >
-                      <Soup size={16} />
-                      Browse Local Foods
-                      <ArrowRight
-                        size={14}
-                        className="transition-transform duration-300 group-hover:translate-x-1"
-                      />
-                    </Link>
-                  ) : (
-                    <Link
-                      href="/fast"
-                      className="group inline-flex items-center gap-2.5 px-6 py-3 rounded-xl bg-red-50 text-red-800 border border-red-200 text-sm font-semibold hover:bg-red-100 hover:border-red-300 transition-all duration-300 shadow-sm"
-                    >
-                      <Pizza size={16} />
-                      Browse Fast Foods
-                      <ArrowRight
-                        size={14}
-                        className="transition-transform duration-300 group-hover:translate-x-1"
-                      />
-                    </Link>
-                  )}
+                  <CategoryBrowseLink category={category} />
                 </div>
               </AnimatedSection>
             ))}
@@ -1324,8 +1303,8 @@ export default function Home() {
                 className="mt-4 text-stone-400 text-base max-w-lg mx-auto"
                 style={itemStyle(2, 0.5)}
               >
-                Join thousands of happy customers enjoying authentic Ugandan cuisine and fast-food
-                favourites delivered fresh to your door.
+                Join thousands of happy customers enjoying fast-food favourites and refreshing
+                drinks delivered fresh to your door.
               </p>
               <a
                 href="#menu"

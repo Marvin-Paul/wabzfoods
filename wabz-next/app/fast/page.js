@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabaseClient";
-import { mapFoodProduct } from "@/lib/supabase-data";
+import { mapVisibleFoodProducts } from "@/lib/supabase-data";
 import { useCart } from "@/components/CartContext";
 import { ArrowLeft, Heart, Clock, Flame, Utensils, Search, X, Star } from "lucide-react";
 
@@ -13,7 +13,6 @@ const SPECIAL_CATEGORIES = [
   { value: "grilled", label: "Grilled", icon: "Flame" },
   { value: "fried", label: "Fried", icon: "Utensils" },
   { value: "sides", label: "Sides", icon: "Clock" },
-  { value: "local", label: "Local Favourites", icon: "Heart" },
 ];
 
 /* ── Guess a dish category from its name for API items ── */
@@ -22,7 +21,6 @@ function guessCategory(name) {
   if (/(grill|roast|bbq|choma|skewer|tandoori|steak|char)/.test(n)) return "grilled";
   if (/(fried|fry|chips|crispy|crunchy|fish|battered)/.test(n)) return "fried";
   if (/(chapati|rice|bread|salad|side|drink)/.test(n)) return "sides";
-  if (/(rolex|uganda|local|traditional|stew|role)/.test(n)) return "local";
   return "sides";
 }
 
@@ -78,7 +76,7 @@ export default function FastPage() {
       .order("item_id", { ascending: true })
       .then(({ data }) => {
         if (!data) return;
-        const mapped = (data || []).map(mapFoodProduct);
+        const mapped = mapVisibleFoodProducts(data || []);
         setProducts(mapped.filter((p) => p.category === "fast"));
       })
       .finally(() => setLoading(false));

@@ -7,7 +7,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "@/lib/firebaseClient";
 import { isAdminEmail } from "@/lib/profile";
-import { mapFoodProduct, mapOrder } from "@/lib/supabase-data";
+import { mapVisibleFoodProducts, mapOrder } from "@/lib/supabase-data";
 import AdminMenu from "@/components/AdminMenu";
 import AdminDashboard from "@/components/AdminDashboard";
 import MenuManagement from "@/components/MenuManagement/MenuManagement";
@@ -179,7 +179,7 @@ export default function AdminPage() {
         .select("*, categories!inner(category_code)")
         .order("item_id", { ascending: true })
         .then(({ data }) => {
-          if (data) setProducts((data || []).map(mapFoodProduct));
+          if (data) setProducts(mapVisibleFoodProducts(data));
         })
         .catch(() => {}),
       supabase

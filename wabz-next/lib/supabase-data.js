@@ -45,14 +45,14 @@ export const MOCK_REVIEWS = [
     id: "r1",
     author: "Sarah N.",
     rating: 5,
-    text: "The Ugandan Rolex from Wabz Foods is absolutely incredible! Tastes just like home. Delivery is always on time and the food arrives hot.",
+    text: "The Chicken & Chips from Wabz Foods is absolutely incredible! Crispy, hot, and delivered right on time. I'm hooked.",
     date: "2026-03-10T18:30:00Z",
   },
   {
     id: "r2",
     author: "James M.",
     rating: 5,
-    text: "I order from Wabz at least twice a week. The menu variety is fantastic — from local dishes to fast food, they have it all. Highly recommended!",
+    text: "I order from Wabz at least twice a week. The menu variety is fantastic — from burgers to pizza, they have it all. Highly recommended!",
     date: "2026-03-12T12:00:00Z",
   },
   {
@@ -61,13 +61,6 @@ export const MOCK_REVIEWS = [
     rating: 4,
     text: "Great online ordering experience. The tracking feature lets me know exactly when my food will arrive. The chicken and chips are a must-try!",
     date: "2026-03-15T09:45:00Z",
-  },
-  {
-    id: "r4",
-    author: "Peter K.",
-    rating: 5,
-    text: "Best Katogo in Kampala! The groundnut sauce is rich and authentic. My go-to breakfast place.",
-    date: "2026-03-18T07:20:00Z",
   },
   {
     id: "r5",
@@ -80,7 +73,6 @@ export const MOCK_REVIEWS = [
 
 /* ── Product mapping helpers ── */
 function mapCategory(code) {
-  if (code === "local") return "local";
   if (code === "drinks") return "drinks";
   return "fast";
 }
@@ -93,8 +85,6 @@ function mapSubcategory(code) {
       return "sides";
     case "dinner":
       return "grilled";
-    case "local":
-      return "local";
     case "junk":
       return "fried";
     case "drinks":
@@ -105,7 +95,6 @@ function mapSubcategory(code) {
 }
 
 function defaultPrep(code) {
-  if (code === "local") return "20-25 mins";
   if (code === "breakfast") return "10-15 mins";
   if (code === "drinks") return "5 mins";
   return "15-20 mins";
@@ -113,7 +102,6 @@ function defaultPrep(code) {
 
 function defaultKcal(code) {
   if (code === "drinks") return "~180 kcal";
-  if (code === "local") return "~580 kcal";
   if (code === "breakfast") return "~350 kcal";
   return "~450 kcal";
 }
@@ -141,6 +129,17 @@ export function mapFoodProduct(item) {
     dietary: Array.isArray(item.dietary) ? item.dietary : [],
     spice_level: item.spice_level || "",
   };
+}
+
+/**
+ * Map menu rows for display, skipping the retired Local Foods category.
+ * Keeps stale local items from the database out of the site until the
+ * Supabase cleanup script (supabase/remove-local-foods.sql) is run.
+ */
+export function mapVisibleFoodProducts(rows = []) {
+  return rows
+    .filter((row) => row?.categories?.category_code !== "local")
+    .map(mapFoodProduct);
 }
 
 /**

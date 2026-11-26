@@ -1,11 +1,10 @@
 "use client";
 
 import React, { useState } from "react";
-import { LayoutGrid, Wheat, Pizza, Coffee, Plus, Pencil, Trash2, Check, X } from "lucide-react";
+import { LayoutGrid, Pizza, Coffee, Plus, Pencil, Trash2, Check, X } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 
 const CATEGORY_ICONS = {
-  "local-foods": Wheat,
   "fast-foods": Pizza,
   drinks: Coffee,
 };

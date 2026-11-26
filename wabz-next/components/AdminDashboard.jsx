@@ -384,8 +384,8 @@ function CategoryDistribution({ products }) {
   const total = cats.reduce((s, c) => s + c.count, 0) || 1;
   const maxCount = Math.max(...cats.map((c) => c.count), 1);
 
-  const labelMap = { local: "Local Foods", fast: "Fast Foods", drinks: "Drinks" };
-  const colorMap = { local: "#fb923c", fast: "#ef4444", drinks: "#38bdf8" };
+  const labelMap = { fast: "Fast Foods", drinks: "Drinks" };
+  const colorMap = { fast: "#ef4444", drinks: "#38bdf8" };
 
   return (
     <div className="bg-canvas border border-hairline rounded-sm p-5">
