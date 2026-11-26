@@ -103,7 +103,7 @@ export function buildOrderReceiptPdf(order, options = {}) {
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
   doc.setTextColor(...BRAND.stone600);
-  doc.text("Local  ·  Fast  ·  Crafted Fresh", margin, y);
+  doc.text("Fast  ·  Crafted Fresh", margin, y);
 
   y += 4;
   doc.setDrawColor(...BRAND.stone200);

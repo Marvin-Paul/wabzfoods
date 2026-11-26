@@ -137,7 +137,6 @@ function normalizeCategoryCode(slugOrName) {
     .trim()
     .toLowerCase();
   if (!raw) return "fast";
-  if (raw === "local" || raw.startsWith("local")) return "local";
   if (raw === "drinks" || raw.startsWith("drink")) return "drinks";
   if (raw === "fast" || raw.includes("fast") || raw.includes("junk")) return "fast";
   return raw;
@@ -195,16 +194,16 @@ function foodFromSupabase(row, catMap) {
 }
 
 /* Hide retired categories still present in live or cached data. */
-function withoutLocalCategory(cats, items) {
-  const isLocal = (c) =>
+function withoutRetiredCategories(cats, items) {
+  const isRetired = (c) =>
     c?.category_code === "local" ||
     c?.slug === "local" ||
     c?.slug === "local-foods" ||
     String(c?.id ?? c?.category_id) === "cat-local";
 
-  const removedIds = new Set(cats.filter(isLocal).map((c) => String(c.category_id ?? c.id)));
+  const removedIds = new Set(cats.filter(isRetired).map((c) => String(c.category_id ?? c.id)));
   return {
-    categories: cats.filter((c) => !isLocal(c)),
+    categories: cats.filter((c) => !isRetired(c)),
     items: items.filter((i) => !removedIds.has(String(i.categoryId ?? i.category_id))),
   };
 }
@@ -237,7 +236,7 @@ export default function MenuManagement() {
         if (!supCats || supCats.length === 0) {
           // Fallback: localStorage → sample data
           const stored = localStorage.getItem("mm-categories");
-          const visible = withoutLocalCategory(
+          const visible = withoutRetiredCategories(
             stored ? JSON.parse(stored) : FALLBACK_CATEGORIES,
             localStorage.getItem("mm-foodItems")
               ? JSON.parse(localStorage.getItem("mm-foodItems"))
@@ -267,7 +266,7 @@ export default function MenuManagement() {
           order: { column: "item_id", ascending: true },
         });
 
-        const visible = withoutLocalCategory(supCats, supItems || []);
+        const visible = withoutRetiredCategories(supCats, supItems || []);
         const items = visible.items.map((r) => foodFromSupabase(r, catMap));
 
         if (!cancelled) {
@@ -279,7 +278,7 @@ export default function MenuManagement() {
       } catch (err) {
         // Network error or tables don't exist — use fallback
         const stored = localStorage.getItem("mm-categories");
-        const visible = withoutLocalCategory(
+        const visible = withoutRetiredCategories(
           stored ? JSON.parse(stored) : FALLBACK_CATEGORIES,
           localStorage.getItem("mm-foodItems")
             ? JSON.parse(localStorage.getItem("mm-foodItems"))
