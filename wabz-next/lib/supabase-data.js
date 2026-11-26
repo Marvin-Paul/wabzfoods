@@ -144,9 +144,8 @@ export function mapFoodProduct(item) {
 }
 
 /**
- * Map menu rows for display, skipping the retired Local Foods category.
- * Keeps stale local items from the database out of the site until the
- * Supabase cleanup script (supabase/remove-local-foods.sql) is run.
+ * Map menu rows for display, skipping any retired categories that may still
+ * exist in older databases or cached data.
  */
 export function mapVisibleFoodProducts(rows = []) {
   return rows

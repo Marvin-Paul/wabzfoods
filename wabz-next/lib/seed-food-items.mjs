@@ -4,7 +4,6 @@
  * Run: node lib/seed-food-items.js
  * Populates categories + food_items tables with all images
  * from assets/images/food/ (mirrored into public/food/).
- * The retired Local Foods category is not seeded.
  * ═══════════════════════════════════════════════════════════ */
 
 import { createClient } from "@supabase/supabase-js";
@@ -223,16 +222,6 @@ const FAST_FOODS = [
     featured: false,
     prep: "20-25 mins",
     kcal: "~480 kcal",
-  },
-  {
-    name: "Ugandan Rolex",
-    description:
-      "The iconic Kampala street food — eggs rolled in a chapati with cabbage, tomatoes, and onions. A national treasure!",
-    price: 4000,
-    image: "ugandan-rolex.jpg",
-    featured: true,
-    prep: "10-15 mins",
-    kcal: "~350 kcal",
   },
 ];
 

@@ -21,7 +21,6 @@ const FOOD_IMAGES = [
   { url: "/food/roasted-goat-meat.jpg", name: "Roasted Goat Meat" },
   { url: "/food/sharing_bucket.png", name: "Sharing Bucket" },
   { url: "/food/tassot-cabrit.jpg", name: "Tassot Cabrit" },
-  { url: "/food/ugandan-rolex.jpg", name: "Ugandan Rolex" },
 ];
 
 export default FOOD_IMAGES;

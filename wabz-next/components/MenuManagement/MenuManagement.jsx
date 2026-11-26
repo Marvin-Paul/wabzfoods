@@ -194,7 +194,7 @@ function foodFromSupabase(row, catMap) {
   };
 }
 
-/* The Local Foods category is retired — hide it in live and cached data. */
+/* Hide retired categories still present in live or cached data. */
 function withoutLocalCategory(cats, items) {
   const isLocal = (c) =>
     c?.category_code === "local" ||
